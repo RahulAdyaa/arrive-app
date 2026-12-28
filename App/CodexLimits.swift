@@ -21,9 +21,12 @@ enum CodexLimits {
 
     static func paths(home: String) -> [String] {
         let bundled = "/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
-        return ["/Applications", home + "/Applications"].flatMap {
-            [$0 + "/ChatGPT.app" + bundled, $0 + "/Codex.app" + bundled, $0 + "/Codex.app/Contents/Resources/codex"]
-        } + (AgentFinder.own(URL(fileURLWithPath: home)) + AgentFinder.shared).map { $0 + "/codex" }
+        let endings: [String] = ["/ChatGPT.app" + bundled, "/Codex.app" + bundled, "/Codex.app/Contents/Resources/codex"]
+        // In steps with types: Xcode 26.3 gives up on one long expression.
+        let folders: [String] = ["/Applications", home + "/Applications"]
+        let apps: [String] = folders.flatMap { folder in endings.map { folder + $0 } }
+        let commands: [String] = AgentFinder.own(URL(fileURLWithPath: home)) + AgentFinder.shared
+        return apps + commands.map { $0 + "/codex" }
     }
 
     static func read(executable: URL, home: String, timeout: TimeInterval) async -> UsageSnapshot? {

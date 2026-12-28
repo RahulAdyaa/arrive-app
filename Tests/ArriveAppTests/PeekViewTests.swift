@@ -185,6 +185,8 @@ struct PeekViewTests {
                 let scale = CGFloat(bitmap.pixelsWide) / host.bounds.width
                 let camera = CGRect(x: (host.bounds.midX - width / 2) * scale, y: 0,
                                     width: width * scale, height: placement.frame.height * scale)
+                    // With one pixel per point, the edges are in the middle of a pixel.
+                    .integral
                 let bytes = try #require(bitmap.bitmapData)
                 try #require(bitmap.bitsPerSample == 8 && bitmap.samplesPerPixel == 4 && bitmap.hasAlpha)
                 let alpha = bitmap.bitmapFormat.contains(.alphaFirst) ? 0 : 3
