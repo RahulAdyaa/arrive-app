@@ -4,7 +4,8 @@ import Testing
 
 /// Answers each request with whatever "macOS" reports at that moment.
 @MainActor private final class CoverDesk {
-    private static let speed = 5.0
+    // GitHub's Macs often wake a timer 40 ms late, so they get more room.
+    private static let speed = ProcessInfo.processInfo.environment["CI"] == nil ? 5.0 : 2
     var covers: SongCovers!
     var picture: NowPlayingPicture?
     var held: [(NowPlayingPicture) -> Void] = []
