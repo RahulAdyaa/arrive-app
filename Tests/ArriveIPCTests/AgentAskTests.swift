@@ -42,8 +42,15 @@ import os
     private func wait(_ ask: AgentAsk, seconds: Double = 5,
                       alive: @escaping @Sendable () -> Bool = { true }) throws -> Task<Bool?, Never> {
         let (paths, token) = (paths, try paths.agentToken())
-        return Task.detached { AgentHook.answer(to: ask, paths: paths, token: token,
-                                                before: LocalSocket.now + seconds, alive: alive) }
+        // A real thread each. Tasks share a few, so on a small Mac nine waits would come one after another.
+        return Task.detached {
+            await withCheckedContinuation { done in
+                Thread.detachNewThread {
+                    done.resume(returning: AgentHook.answer(to: ask, paths: paths, token: token,
+                                                            before: LocalSocket.now + seconds, alive: alive))
+                }
+            }
+        }
     }
 
     private func until(_ done: () -> Bool) async throws {

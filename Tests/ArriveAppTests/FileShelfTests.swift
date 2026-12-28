@@ -86,7 +86,7 @@ import Testing
         let drag = NSPasteboard.withUniqueName()
         defer { drag.releaseGlobally() }
         var pressed = true
-        let drop = ShelfDrop(model: model, board: drag, placement: { place }, pressed: { pressed }, orderFront: false)
+        let drop = ShelfDrop(model: model, board: drag, placement: { place }, pressed: { pressed }, orderFront: false, reduceMotion: { false })
         let near = CGPoint(x: 756, y: 900), far = CGPoint(x: 200, y: 300)
         // On from the start. Nobody has to find a switch first.
         drop.sync()
@@ -122,7 +122,7 @@ import Testing
         let place = try #require(NotchPlacement(display: CGRect(x: 0, y: 0, width: 1512, height: 982), safeTop: 32,
                                                 left: CGRect(x: 0, y: 950, width: 663.5, height: 32),
                                                 right: CGRect(x: 848.5, y: 950, width: 663.5, height: 32)))
-        let drop = ShelfDrop(model: model, board: drag, placement: { place }, pressed: { true }, orderFront: false)
+        let drop = ShelfDrop(model: model, board: drag, placement: { place }, pressed: { true }, orderFront: false, reduceMotion: { false })
         drop.sync()
         return drop
     }
@@ -170,7 +170,7 @@ import Testing
                                                 left: CGRect(x: 0, y: 950, width: 663.5, height: 32),
                                                 right: CGRect(x: 848.5, y: 950, width: 663.5, height: 32)))
         var look = GlassLook.pick(available: true, solid: false, contrast: false)
-        let drop = ShelfDrop(model: model, board: drag, placement: { place }, pressed: { true }, orderFront: false, look: { look })
+        let drop = ShelfDrop(model: model, board: drag, placement: { place }, pressed: { true }, orderFront: false, look: { look }, reduceMotion: { false })
         defer { drop.close(animated: false) }
         let near = CGPoint(x: 756, y: 900), far = CGPoint(x: 200, y: 300)
         func begin(_ object: NSPasteboardWriting, _ point: CGPoint) {
@@ -297,7 +297,7 @@ import Testing
         let place = try #require(NotchPlacement(display: CGRect(x: 0, y: 0, width: 1512, height: 982), safeTop: 32,
                                                 left: CGRect(x: 0, y: 950, width: 663.5, height: 32),
                                                 right: CGRect(x: 848.5, y: 950, width: 663.5, height: 32)))
-        let drop = ShelfDrop(model: model, board: drag, placement: { place }, pressed: { pressed }, orderFront: false)
+        let drop = ShelfDrop(model: model, board: drag, placement: { place }, pressed: { pressed }, orderFront: false, reduceMotion: { false })
         defer { drop.close(animated: false) }
         drag.clearContents()
         drag.writeObjects([try make("a.txt") as NSURL])

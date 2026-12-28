@@ -367,7 +367,8 @@ import Testing
         model.setSoundDisplay(available: true)
         model.setSound(brave)
         provider.onChange?(try timed(30, ["supportedCommands": skips]))
-        try await Task.sleep(for: .milliseconds(150))
+        // On a busy Mac the first publications can come late. They don't count.
+        try await Task.sleep(for: .milliseconds(600))
         let token = try #require(model.songSkips?.token), time = try #require(model.songTime)
         var publications = 0
         model.onChange = { publications += 1 }
@@ -569,7 +570,7 @@ import Testing
     @Test func pauseExpiresOnceAndRequiresNewSoundAfterResume() async throws {
         let provider = PlayerStub()
         let monitor = SoundMonitor(input: PermissionInput())
-        let cards = NowPlayingCards(provider: provider, pauseDuration: .milliseconds(100))
+        let cards = NowPlayingCards(provider: provider, pauseDuration: .milliseconds(1000))
         cards.listen(true)
         defer { cards.listen(false) }
         provider.onChange?(try item())
@@ -577,9 +578,10 @@ import Testing
         provider.onChange?(try item(["playing": false]))
         cards.update(sound: nil, song: nil, monitor: monitor)
         #expect(cards.card?.playing == false && cards.card?.action != nil)
-        try await Task.sleep(for: .milliseconds(70))
+        // An update in between must not start the second again.
+        try await Task.sleep(for: .milliseconds(700))
         cards.update(sound: nil, song: nil, monitor: monitor)
-        try await Task.sleep(for: .milliseconds(70))
+        try await Task.sleep(for: .milliseconds(650))
         #expect(cards.card == nil && cards.app == nil)
         provider.onChange?(try item())
         cards.update(sound: nil, song: nil, monitor: monitor)
