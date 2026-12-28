@@ -91,7 +91,7 @@ import Testing
     func wait(_ done: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async throws {
         let end = ContinuousClock.now + .seconds(3)
         while !done(), .now < end { try await Task.sleep(for: .milliseconds(10)) }
-        try #require(done(), "queries: \(read("queries").count), sends: \(read("sent").count)", sourceLocation: sourceLocation)
+        try #require(done(), "asked: \(read("queries").split(separator: "\n").count), sent: \(read("sent").split(separator: "\n")), pressing: \(adapter.isPressing)", sourceLocation: sourceLocation)
     }
 
     func close() {
@@ -200,16 +200,16 @@ import Testing
         f.adapter.perform(.playPause, on: first)
         try await f.wait { f.read("sent") == "4\n" }
         try await Task.sleep(for: .milliseconds(300))
+        // The helper may take longer to end than to send.
+        try await f.wait { !f.adapter.isPressing }
         #expect(f.read("sent") == "4\n" && f.read("queries") == "get\n")
         f.adapter.perform(.previous, on: first)
-        try await f.wait { f.read("sent") == "4\n5\n" }
-        try await Task.sleep(for: .milliseconds(250))
+        try await f.wait { f.read("sent") == "4\n5\n" && !f.adapter.isPressing }
 
         // Pausing in between is fine. No longer offering it is not.
         try f.write("current", f.payload(playing: false))
         f.adapter.perform(.next, on: first)
-        try await f.wait { f.read("sent") == "4\n5\n4\n" }
-        try await Task.sleep(for: .milliseconds(250))
+        try await f.wait { f.read("sent") == "4\n5\n4\n" && !f.adapter.isPressing }
         try f.write("current", f.payload().replacingOccurrences(of: #"{"id":4,"enabled":true}"#, with: #"{"id":4,"enabled":false}"#))
         f.adapter.perform(.next, on: first)
         try await f.wait { f.observed != first }

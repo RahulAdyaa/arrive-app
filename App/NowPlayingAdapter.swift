@@ -57,6 +57,9 @@ typealias NowPlayingPicture = (item: NowPlayingItem, cover: SongCover)
         if generation != nil { worker.perform(command, on: item) }
     }
 
+    /// Whether a press is still on its way. Until then others are dropped.
+    var isPressing: Bool { worker.isPressing }
+
     func songs(of bundleID: String) async -> [NowPlayingItem]? {
         guard let id = generation else { return nil }
         let found = await withCheckedContinuation { done in
@@ -107,6 +110,8 @@ private final class NowPlayingWorker: @unchecked Sendable {
     private var failed = false
 
     init(contents: URL) { self.contents = contents }
+
+    var isPressing: Bool { queue.sync { request != nil } }
 
     private func process(_ arguments: [String], output: Pipe?) -> Process {
         let task = Process()
