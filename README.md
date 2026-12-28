@@ -13,7 +13,9 @@ Arrive tells you when something finishes or needs you, so you can stay in the ap
 
 [Features](#features) · [Install](#install) · [What’s next](#whats-next) · [Guide](docs/guide.md) · [How it works](docs/how-it-works.md) · [Privacy](docs/privacy.md)
 
-<img src="docs/images/readme/launch.avif" alt="Arrive's launch video: windows pile up while Claude waits, the notch swallows them, and then it shows AI agents, an Allow button, finished jobs, dropped files and music" width="100%">
+<a href="docs/images/readme/launch.mp4"><img src="docs/images/readme/launch.avif" alt="Arrive's launch video: you stop asking whether it's done, and the notch shows your agents and downloads, asks for Claude's Allow, sends one alert for three jobs, keeps files and plays music" width="100%"></a>
+
+[Watch with sound](docs/images/readme/launch.mp4) (48 seconds)
 
 </div>
 
@@ -28,7 +30,7 @@ Arrive tells you when something finishes or needs you, so you can stay in the ap
 - **One alert for everything.** Pick a build, a download and an agent, then click **Wait for All**.
 - **Timers, alarms and a stopwatch**, always one click away.
 
-<img src="docs/images/readme/features.png" alt="Three views of Arrive: answering Claude with Allow or Deny, dropping a file on the notch, and controlling music" width="100%">
+<img src="docs/images/readme/features.png" alt="Five views of Arrive: answering Claude with Allow or Deny, agents and a download with its progress, one alert when three things are ready, controlling music, and dropping a file on the notch" width="100%">
 
 ## What it does
 
