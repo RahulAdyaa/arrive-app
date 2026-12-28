@@ -18,7 +18,7 @@ Nothing changes until you connect an agent in the setup window or in **⋯ → C
 | Gemini CLI | Yes | Yes | Yes | Yes | **Never says** | The real tool with a made-up model, on Linux |
 | Copilot CLI | Yes | Yes | Yes | Yes | **Never says** | The real tool with a made-up model, on Linux |
 | Kimi Code | Yes | Yes | No | Yes | Yes | The real tool with a made-up model, on Linux |
-| Antigravity (app, IDE, `agy`) | Yes | **Never says** | Yes | Yes | Yes | Samples from its docs only |
+| Antigravity (app, IDE, `agy`) | Yes | **Never says** | Yes | Yes | Yes | The real app reports on a Mac. The details with samples from its docs only |
 | Qoder CLI | Yes | Yes | Yes | Yes | Yes | Samples from its docs only |
 | Droid | Yes | Yes, not for its helpers | Yes | Yes | After a minute, as finished | Samples from its docs only |
 | Kiro CLI | Yes, without a title | From version 3.4.0 | No | Yes | **Never says** | Samples from its docs only |

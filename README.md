@@ -20,8 +20,8 @@ Arrive tells you when something finishes or needs you, so you can stay in the ap
 ## Features
 
 - **Your AI agents, live.** See what Claude, Codex and [eleven other agents](#agents) are working on, and which one needs you.
-- **Answer from the notch.** Read Claude's full request and click Allow or Deny without switching apps.
-- **Downloads from any browser.** Name, size, progress and time left, as far as the browser shares them.
+- **Answer from the notch.** Read Claude's full request and click Allow or Deny without switching apps. You turn this on in **⋯ → Connect Agents…**.
+- **Downloads from any browser.** Name, size, progress and time left, as far as the browser shares them with macOS. Tried with Chrome, Brave and Edge.
 - **One click to the source.** Click an agent, a download, a song or a call to open the app it comes from.
 - **Your music.** Cover, time and buttons for Spotify, Apple Music, YouTube and more.
 - **A place for files.** Drop a file on the notch and drag it out where you need it.
@@ -36,7 +36,7 @@ You start an agent, a build or a download, then keep checking whether it's done.
 
 1. **At rest**, it looks like the plain camera notch. A small sign shows that an agent is working.
 2. **When something finishes or needs you**, the notch grows for a moment and tells you.
-3. **When you point at it**, it opens and shows everything that's running.
+3. **When you point at it**, it opens and shows what's running. Click it for the full list.
 
 No notch on your Mac? Arrive works from the menu bar too.
 
@@ -50,7 +50,7 @@ No notch on your Mac? Arrive works from the menu bar too.
 curl -fsSL https://raw.githubusercontent.com/RahulAdyaa/arrive-app/main/get.sh | bash
 ```
 
-**3. Connect your agents.** Arrive opens a window with the agents it found. One click connects them. If a step is left that only you can do, such as trusting Arrive in Codex, the window tells you what to click.
+**3. Connect your agents.** Arrive opens a window with the agents it found. Click **Turn On** to connect them. Music and downloads are ticked too, so untick what you don't want. If a step is left that only you can do, such as trusting Arrive in Codex, the window tells you what to click.
 
 **4. Start a new agent session.** It appears in the notch.
 
@@ -86,9 +86,10 @@ The [guide](docs/guide.md) covers every feature, including your own scripts, Git
 | Agent | How it was tested |
 | --- | --- |
 | Claude Code, Codex | In use on a Mac |
+| Antigravity | Its app is connected on a Mac and reports. The details only with samples from its docs |
 | ZCode, OpenCode | The real tools with a made-up model, on a Mac |
 | Qwen Code, Gemini CLI, Copilot CLI, Kimi Code | The real tools with a made-up model, on Linux |
-| Antigravity, Qoder CLI, Droid, Kiro CLI, Cursor | **Only with samples from their docs** |
+| Qoder CLI, Droid, Kiro CLI, Cursor | **Only with samples from their docs** |
 
 Allow or Deny works with Claude only. Some agents can't say when they need you. [See what each one can do](docs/compatibility.md#agents).
 
