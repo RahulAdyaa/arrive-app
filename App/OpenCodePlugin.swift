@@ -13,7 +13,7 @@ enum OpenCodePlugin {
     const names = {
       bash: "Bash", shell: "Bash", read: "Read", edit: "Edit", write: "Write", apply_patch: "apply_patch",
       grep: "Grep", glob: "Glob", list: "List", webfetch: "WebFetch", websearch: "WebSearch",
-      task: "Task", subagent: "Task", question: "AskUserQuestion",
+      task: "Task", subagent: "Task", question: "AskUserQuestion", todowrite: "TodoWrite",
     }
     const sessions = new Map()
     const calls = new Map()
@@ -152,6 +152,10 @@ enum OpenCodePlugin {
         const stopped = data.error?.name === "MessageAbortedError"
         ;(await session(data.sessionID, look)).problem = stopped ? "Interrupt" : "StopFailure"
       },
+      // How many entries there are and which are done, not what they say.
+      "todo.updated": (data, look) => report(data.sessionID, "PostToolUse", look, {
+        tool_name: "TodoWrite", tool_input: { todos: data.todos.map(({ status }) => ({ status })) },
+      }),
       "permission.asked": asked,
       "permission.replied": answered,
       "question.asked": async (data) => { if (data.tool?.callID) remember(calls, data.id, data.tool.callID) },

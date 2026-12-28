@@ -24,8 +24,6 @@ public struct AgentInfo: Sendable {
     public let nextStep: String
     /// Its app reads hooks only when it starts.
     public var restarts = false
-    /// The same in the list of agents, until the first event arrives.
-    public let firstEvent: String
     public var reportsUsage = false
     public var takesAnswers = false
     /// Opening the agent hides the mark: nothing says how a request ended.
@@ -147,7 +145,6 @@ public extension AgentProvider {
                     "PostToolUseFailure", "PermissionDenied", "Notification", "Elicitation", "ElicitationResult",
                     "TaskCreated", "TaskCompleted", "StopFailure"),
                 nextStep: "Start a new Claude session.",
-                firstEvent: "Start a new Claude session. Waiting for the first event.",
                 reportsUsage: true,
                 // Claude's own question works while its hook waits. Codex hides its own.
                 takesAnswers: true)
@@ -160,8 +157,7 @@ public extension AgentProvider {
                 isProcess: { name, _ in name == "codex" },
                 settings: AgentSettingsFile(folders: [".codex"], file: "hooks.json", format: .groups, background: true),
                 hooks: Self.common,
-                nextStep: "Approve Arrive in Codex → Settings → Hooks.",
-                firstEvent: "In Codex, open Settings → Hooks and approve Arrive.",
+                nextStep: "In Codex, open Settings → Hooks → User config and click Trust all.",
                 reportsUsage: true, openingAnswers: true)
         case .zcode:
             return AgentInfo(
@@ -180,7 +176,6 @@ public extension AgentProvider {
                                  "PostToolUse", "PostToolUseFailure", "Stop"),
                 nextStep: "Quit and reopen ZCode.",
                 restarts: true,
-                firstEvent: "Quit and reopen ZCode. Waiting for the first event.",
                 openingAnswers: true, quietLimit: 3_600)
         case .opencode:
             return AgentInfo(
@@ -196,8 +191,7 @@ public extension AgentProvider {
                 // it, and finding the app behind it can take longer on a busy Mac.
                 limit: 900,
                 nextStep: "Quit and reopen OpenCode.",
-                restarts: true,
-                firstEvent: "Quit and reopen OpenCode. Waiting for the first event.")
+                restarts: true)
         case .antigravity:
             return AgentInfo(
                 name: "Antigravity",
@@ -214,7 +208,6 @@ public extension AgentProvider {
                     [AgentHookEvent(name: "PreInvocation", event: "UserPromptSubmit")],
                 nextStep: "Quit and reopen Antigravity.",
                 restarts: true,
-                firstEvent: "Quit and reopen Antigravity. Waiting for the first event.",
                 tools: ["run_command": "Bash", "read_file": "Read", "write_file": "Write", "edit_file": "Edit",
                         "search_web": "WebSearch", "ask_question": "AskUserQuestion", "invoke_subagent": "Agent"],
                 adapt: AgentPayload.antigravity,
@@ -234,7 +227,6 @@ public extension AgentProvider {
                 hooks: Self.same("SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure",
                                  "PermissionRequest", "Notification", "SubagentStart", "SubagentStop", "Stop", "StopFailure", "SessionEnd"),
                 nextStep: "Start a new Qwen Code session.",
-                firstEvent: "Start a new Qwen Code session. Waiting for the first event.",
                 openingAnswers: true,
                 tools: ["run_shell_command": "Bash", "read_file": "Read", "read_many_files": "Read", "list_directory": "List",
                         "write_file": "Write", "edit": "Edit", "glob": "Glob", "grep_search": "Grep", "web_fetch": "WebFetch",
@@ -252,7 +244,6 @@ public extension AgentProvider {
                                  "PermissionRequest", "Notification", "Stop", "StopFailure", "SessionEnd") +
                     [AgentHookEvent(name: "QueryEnd", event: "Interrupt")],
                 nextStep: "Start a new Qoder session.",
-                firstEvent: "Start a new Qoder session. Waiting for the first event.",
                 openingAnswers: true,
                 adapt: AgentPayload.qoder)
         case .droid:
@@ -264,7 +255,6 @@ public extension AgentProvider {
                 settings: AgentSettingsFile(folders: [".factory"], file: "hooks.json", format: .topLevel, offSwitch: "hooksDisabled"),
                 hooks: Self.same("SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Notification", "Stop", "SessionEnd"),
                 nextStep: "Start a new Droid session.",
-                firstEvent: "Start a new Droid session. Waiting for the first event.",
                 openingAnswers: true, startsWithPrompt: true,
                 tools: ["Execute": "Bash", "Create": "Write", "ApplyPatch": "Edit", "LS": "List", "FetchUrl": "WebFetch"],
                 gap: "Droid’s own helpers don’t show when they need you.")
@@ -279,7 +269,6 @@ public extension AgentProvider {
                     AgentHookEvent(name: "BeforeAgent", event: "UserPromptSubmit"), AgentHookEvent(name: "AfterAgent", event: "Stop"),
                     AgentHookEvent(name: "BeforeTool", event: "PreToolUse"), AgentHookEvent(name: "AfterTool", event: "PostToolUse")],
                 nextStep: "Start a new Gemini CLI session.",
-                firstEvent: "Start a new Gemini CLI session. Waiting for the first event.",
                 openingAnswers: true, quietLimit: 3_600,
                 tools: ["run_shell_command": "Bash", "read_file": "Read", "read_many_files": "Read", "list_directory": "List",
                         "write_file": "Write", "replace": "Edit", "glob": "Glob", "grep_search": "Grep", "web_fetch": "WebFetch",
@@ -299,7 +288,6 @@ public extension AgentProvider {
                 hooks: Self.same("SessionStart", "UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "Stop", "SessionEnd") + [
                     AgentHookEvent(name: "ErrorOccurred", event: "StopFailure"), AgentHookEvent(name: "notification", event: "Notification")],
                 nextStep: "Start a new Copilot session.",
-                firstEvent: "Start a new Copilot session. Waiting for the first event.",
                 openingAnswers: true, quietLimit: 3_600,
                 adapt: AgentPayload.copilot,
                 gap: "Copilot doesn’t say when you stop it. After a few minutes without news, its task says so.")
@@ -313,7 +301,6 @@ public extension AgentProvider {
                 settings: AgentSettingsFile(folders: [".kiro", "hooks"], file: "arrive.json", format: .kiroFile),
                 hooks: Self.same("SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PermissionRequest", "Stop", "SessionEnd"),
                 nextStep: "Start a new Kiro CLI session.",
-                firstEvent: "Start a new Kiro CLI session. Waiting for the first event.",
                 openingAnswers: true, quietLimit: 3_600,
                 tools: ["execute_bash": "Bash", "fs_read": "Read", "read_file": "Read", "fs_write": "Write", "grep": "Grep", "glob": "Glob",
                         "web_fetch": "WebFetch", "web_search": "WebSearch"],
@@ -331,7 +318,6 @@ public extension AgentProvider {
                     // Allowed or not, the request is over.
                     [AgentHookEvent(name: "PermissionResult", event: "PermissionDenied")],
                 nextStep: "Start a new Kimi Code session.",
-                firstEvent: "Start a new Kimi Code session. Waiting for the first event.",
                 adapt: AgentPayload.kimi)
         case .cursor:
             return AgentInfo(
@@ -350,7 +336,6 @@ public extension AgentProvider {
                         AgentHookEvent(name: "stop", event: "Stop"), AgentHookEvent(name: "sessionEnd", event: "SessionEnd")],
                 nextStep: "Quit and reopen Cursor.",
                 restarts: true,
-                firstEvent: "Quit and reopen Cursor. Waiting for the first event.",
                 startsWithPrompt: true,
                 tools: ["Shell": "Bash"],
                 adapt: AgentPayload.cursor,

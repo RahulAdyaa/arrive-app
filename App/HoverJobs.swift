@@ -7,6 +7,7 @@ struct HoverJobs: View {
     let onPress: () -> Void
     let onViewLog: (ActivityKey) -> Void
     var onReveal: (ActivityKey) -> Void = { _ in }
+    var onOpen: (ActivityKey) -> Void = { _ in }
     @Environment(\.displayScale) private var scale
     @Environment(\.glass) private var glass
 
@@ -61,7 +62,7 @@ struct HoverJobs: View {
     private func job(_ row: JobPresentation) -> some View {
         let log = peek.logKeys.contains(row.id)
         return HStack(spacing: 6) {
-            Button(action: onPress) {
+            Button { if row.opens == nil { onPress() } else { onOpen(row.id) } } label: {
                 HStack(spacing: 8) {
                     HoverMark(row: row)
                         .frame(width: 14, height: 14)
@@ -75,7 +76,7 @@ struct HoverJobs: View {
                                     .foregroundStyle(.second).fixedSize()
                             }
                         }
-                        Text(verbatim: subtitle(row))
+                        Text(verbatim: Self.subtitle(row, at: now))
                             .font(.system(size: 9).monospacedDigit())
                             .foregroundStyle(.second)
                     }
@@ -85,7 +86,7 @@ struct HoverJobs: View {
                         if row.status == .succeeded && !row.id.isClock {
                             pill("Show", tint: .green, width: 44)
                         } else {
-                            Text(verbatim: trailing(row))
+                            Text(verbatim: Self.trailing(row, at: now))
                                 .font(.system(size: 11, weight: .medium).monospacedDigit())
                                 .foregroundStyle(row.id.isClock ? AnyShapeStyle(.orange) : row.status == .running ? AnyShapeStyle(.primary)
                                                  : AnyShapeStyle(glass.text(row.status.color, .dark)))
@@ -97,7 +98,8 @@ struct HoverJobs: View {
                 .contentShape(Rectangle())
             }
             .accessibilityLabel(row.spokenLabel(at: now))
-            .accessibilityHint("Show details")
+            .accessibilityHint(row.opens ?? "Show details")
+            .help(row.opens ?? "")
             if row.canReveal {
                 Button { onReveal(row.id) } label: {
                     pill("Reveal", tint: .green, width: 52)
@@ -111,9 +113,10 @@ struct HoverJobs: View {
                 .accessibilityLabel(row.viewLogLabel)
             }
         }
+        .highlights(row.opens != nil, radius: 7, reach: CGSize(width: 6, height: -1))
     }
 
-    private func subtitle(_ row: JobPresentation) -> String {
+    static func subtitle(_ row: JobPresentation, at now: Date) -> String {
         if let watch = row.stopwatch { return watch.isRunning ? "Running" : "Paused" }
         if let symbol = row.id.clockSymbol {
             let kind = symbol == "alarm" ? "Alarm" : "Timer"
@@ -123,12 +126,13 @@ struct HoverJobs: View {
         let elapsed = duration((row.end ?? now).timeIntervalSince(row.start))
         switch row.status {
         case .succeeded: return "Finished in \(elapsed)"
-        case .failed: return "Failed after \(elapsed)"
-        case .cancelled: return "Stopped after \(elapsed)"
+        case .failed: return ["Failed after \(elapsed)", row.size].compactMap { $0 }.joined(separator: " · ")
+        case .cancelled: return ["Stopped after \(elapsed)", row.size].compactMap { $0 }.joined(separator: " · ")
         case .lost: return row.progress.map { "\(Int($0 * 100))% last seen" } ?? "Updates lost"
         case .running:
-            if let detail = row.downloadDetail { return detail }
-            if let eta = row.eta, eta > now { return [row.value(at: now), row.speed].compactMap { $0 }.joined(separator: " · ") }
+            if let detail = row.downloadDetail { return [detail, row.size].compactMap { $0 }.joined(separator: " · ") }
+            if let eta = row.eta, eta > now { return [row.size, row.value(at: now), row.speed].compactMap { $0 }.joined(separator: " · ") }
+            if let size = row.size { return [size, row.speed].compactMap { $0 }.joined(separator: " · ") }
             if row.progress != nil { return "Running for \(elapsed)" }
             if let estimate = row.estimate(at: now) { return estimate.subtitle }
             if let source = row.id.sourceLabel { return "Running · \(source)" }
@@ -136,7 +140,7 @@ struct HoverJobs: View {
         }
     }
 
-    private func trailing(_ row: JobPresentation) -> String {
+    static func trailing(_ row: JobPresentation, at now: Date) -> String {
         if row.id.isClock {
             switch row.status {
             case .running: return row.value(at: now)

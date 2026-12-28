@@ -99,7 +99,7 @@ enum Download {
         }
         let info = DownloadInfo(isLarge: max(received, total) > 50_000_000, paused: paused,
                                 interrupted: state == "interrupted", endedAt: end,
-                                total: total > 0 ? Int64(total) : nil)
+                                total: total > 0 ? Int64(total) : nil, received: Int64(received))
         return Activity(source: source, id: id, seq: seq, title: safeName(object["fileName"]) ?? title,
                         state: outcome, progress: progress, eta: eta, startedAt: start, updatedAt: update,
                         action: action, download: info)

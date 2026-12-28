@@ -27,21 +27,17 @@ extension CGColor {
     }
 }
 
-/// A click-through surface below the hover host. The window only moves for a
-/// display change. Core Animation clips the reveal and interpolates each band.
+/// The music in the wings. Core Animation clips the reveal and interpolates
+/// each band.
 @MainActor
-final class WaveWings {
-    private static let width: CGFloat = 34
+final class WaveWings: SideWings {
     private static let still: [Float] = [0.24, 0.60, 0.96, 0.44, 0.18]
 
-    let panel = FloatingPanel(shadow: false)
-    let body = CALayer()
     let bars = (0..<5).map { _ in CALayer() }
-    private let ink = CALayer()
     let picture = CALayer()
     let icon = CALayer()
     let art = CALayer()
-    private let orderFront: Bool
+    private var work: WorkSign?
     private var source: WaveSource?
     private var sound: SoundApp?
     private var player: WavePlayer?
@@ -60,25 +56,12 @@ final class WaveWings {
 
     private var paused = false
     private var reduced = false
-    private var camera = CGRect.zero
-    private var closing: Task<Void, Never>?
     private var loading: Task<Void, Never>?
-    private var rate = CAFrameRateRange.default
 
-    init(orderFront: Bool = true) {
-        self.orderFront = orderFront
-        panel.ignoresMouseEvents = true
-        panel.level = .statusBar
-        let view = NSView()
-        view.wantsLayer = true
-        panel.contentView = view
-        view.layer?.addSublayer(body)
-        body.backgroundColor = NSColor.black.cgColor
-        body.cornerRadius = 8
-        body.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-        body.masksToBounds = true
-        body.addSublayer(ink)
-        ink.addSublayer(picture)
+    override init(orderFront: Bool = true) {
+        super.init(orderFront: orderFront)
+        ink.insertSublayer(picture, below: badge)
+        badge.isHidden = true
         picture.addSublayer(icon)
         picture.addSublayer(art)
         icon.contentsGravity = .resizeAspect
@@ -95,6 +78,18 @@ final class WaveWings {
             bar.bounds.size.width = 2.5
             ink.addSublayer(bar)
         }
+    }
+
+    /// An agent at work, small on the corner of the cover. Nothing gets wider,
+    /// and it doesn't move: the wave does already.
+    func setWork(_ next: WorkSign?) {
+        guard next != work else { return }
+        work = next
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        badge.isHidden = next == nil
+        badge.contents = next?.image(size: 13, ring: 1.5)
+        CATransaction.commit()
     }
 
     /// The cover and the bars fade together. Without a cover, both go back
@@ -132,12 +127,11 @@ final class WaveWings {
 
     func show(placement: NotchPlacement, source: WaveSource, paused: Bool, reduceMotion: Bool) {
         let entering = self.source == nil
-        let moved = camera != placement.frame
+        let moved = !isAt(placement)
         let changed = self.source != source || sound != player?.sound
         sound = player?.sound
         guard changed || moved || self.paused != paused || reduced != reduceMotion else { return }
-        closing?.cancel()
-        closing = nil
+        stayOpen()
         self.source = source
         self.paused = paused
         reduced = reduceMotion
@@ -146,15 +140,12 @@ final class WaveWings {
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
         if moved {
-            camera = placement.frame
-            let full = camera.insetBy(dx: -Self.width, dy: 0)
-            panel.setFrame(full.integral, display: false)
-            rate = .full(on: panel.screen)
-            body.position = CGPoint(x: full.midX - panel.frame.minX, y: full.midY - panel.frame.minY)
-            ink.frame = CGRect(origin: .zero, size: full.size)
+            move(to: placement)
+            let full = ink.bounds
             picture.frame = CGRect(x: 0, y: 0, width: Self.width, height: full.height)
             icon.frame = CGRect(x: Self.width / 2 - 9.5, y: ink.bounds.midY - 9.5, width: 19, height: 19)
             art.frame = CGRect(x: Self.width / 2 - 11, y: ink.bounds.midY - 11, width: 22, height: 22)
+            badge.frame = CGRect(x: art.frame.maxX - 11, y: art.frame.minY - 4, width: 16, height: 16)
             for (index, bar) in bars.enumerated() {
                 bar.position = CGPoint(x: full.width - Self.width / 2 + CGFloat(index - 2) * 4.5,
                                        y: ink.bounds.midY)
@@ -168,7 +159,7 @@ final class WaveWings {
             reveal(true, animated: entering && !reduced, reset: moved)
         }
         levels(nil)
-        if entering && orderFront { panel.orderFrontRegardless() }
+        if entering { bringForward() }
     }
 
     private func loadIcon(_ source: WaveSource) {
@@ -213,40 +204,11 @@ final class WaveWings {
     }
 
     func hide(animated: Bool) {
-        guard source != nil || (closing != nil && !animated) else { return }
+        guard source != nil || (isClosing && !animated) else { return }
         source = nil
         sound = nil
         loading?.cancel()
-        closing?.cancel()
-        closing = nil
-        let collapse = animated && !reduced
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        reveal(false, animated: collapse)
-        CATransaction.commit()
-        guard collapse else { panel.orderOut(nil); return }
-        closing = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(200))
-            guard let self, !Task.isCancelled else { return }
-            panel.orderOut(nil)
-            closing = nil
-        }
-    }
-
-    private func reveal(_ expand: Bool, animated: Bool, reset: Bool = false) {
-        // Inset the bounds origin along with the width so the artwork stays
-        // centred in the wings even if a hover interrupts the arrival.
-        let closed = ink.bounds.insetBy(dx: Self.width, dy: 0)
-        let oldBounds = reset ? closed : body.presentation()?.bounds ?? body.bounds
-        let oldAlpha = reset ? 0 : ink.presentation()?.opacity ?? ink.opacity
-        body.removeAnimation(forKey: "bounds")
-        ink.removeAnimation(forKey: "opacity")
-        body.bounds = expand ? ink.bounds : closed
-        ink.opacity = expand ? 1 : 0
-        if animated {
-            body.animate("bounds", from: oldBounds, to: body.bounds, duration: expand ? 0.26 : 0.19, rate: rate)
-            ink.animate("opacity", from: oldAlpha, to: ink.opacity, duration: expand ? 0.22 : 0.1, rate: rate)
-        }
+        close(animated: animated && !reduced)
     }
 
     #if DEBUG

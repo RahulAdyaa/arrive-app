@@ -19,10 +19,11 @@ Arrive tells you when something finishes or needs you, so you can stay in the ap
 
 ## What you get
 
-- **Your AI agents, live.** See what Claude, Codex and [eleven other agents](#agents) are doing, and which one needs you. One click opens the exact Claude conversation.
+- **Your AI agents, live.** See what Claude, Codex and [eleven other agents](#agents) are doing, and which one needs you. A small sign beside the camera shows that one is working, and the list shows how far it is if it keeps a to-do list.
 - **Allow or Deny from the notch.** Read Claude's full request and answer it without switching apps.
 - **One alert for everything.** Pick a build, a download and an agent, then click **Wait for All**.
 - **A place for files.** Drag a file to the notch and drag it out where you need it.
+- **Everything opens its source.** Click an agent, a download, a command, a song or a call, and Arrive brings you to the app it comes from.
 - **Your music.** Cover, time and buttons for Spotify, Apple Music, YouTube and more, with a wave that moves to the sound.
 - **Timers, alarms and a stopwatch**, always one click away.
 
@@ -38,7 +39,7 @@ Paste this into Terminal:
 curl -fsSL https://raw.githubusercontent.com/RahulAdyaa/arrive/main/get.sh | bash
 ```
 
-It is made for macOS 14 or later, on Apple silicon or Intel. It needs no developer tools and no password. A window then asks what to show, and one click connects your agents. Click the notch, or the menu bar icon on a Mac without one.
+It is made for macOS 14 or later, on Apple silicon or Intel. It needs no developer tools and no password. A window then shows the agents it found, and one click connects all of them. If something is left that only you can do, such as trusting Arrive in Codex, the window says what to click and notices when it’s done. Click the notch, or the menu bar icon on a Mac without one.
 
 - **Update:** paste the same line again. Your settings stay.
 - **Remove:** `curl -fsSL https://raw.githubusercontent.com/RahulAdyaa/arrive/main/get.sh | bash -s -- --uninstall`
@@ -62,7 +63,7 @@ To update, run `git pull` and `./install.sh` again. To remove Arrive, run `./ins
 
 | I want to | Do this |
 | --- | --- |
-| See my AI agents | **⋯ → Set Up Arrive…**, then start a new session |
+| See my AI agents | **⋯ → Set Up Arrive…** and follow what it says |
 | Answer Claude from the notch | Turn on **Answer Claude from the notch** in **⋯ → Connect Agents…** |
 | Keep a file | Drag it to the notch |
 | See my music | **⋯ → Show Music** |

@@ -60,12 +60,18 @@ final class SetupChoices: ObservableObject {
         found.filter { agents.contains($0) && !model.agents.enabled.contains($0) }
     }
 
+    /// Found, but not wanted.
+    func skipped(_ model: HubModel) -> [AgentProvider] {
+        found.filter { !agents.contains($0) && !model.agents.enabled.contains($0) }
+    }
+
     func hasWork(_ model: HubModel) -> Bool {
         !newAgents(model).isEmpty || music && !model.showsPlayback || downloads && !model.showBrowserDownloads
     }
 
     func turnOn(_ model: HubModel) {
         guard model.paths != nil, !model.agents.busy else { return }
+        model.agents.decline(skipped(model))
         model.agents.connect(newAgents(model))
         if downloads && !model.showBrowserDownloads { model.toggleBrowserDownloads() }
         if music { model.turnOnPlayback() } else { model.declinePlayback() }
@@ -85,14 +91,20 @@ struct SetupView: View {
         NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification),
         NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification))
         .receive(on: RunLoop.main)
+    /// A look at a file's date. Codex itself is asked only after a change.
+    private let pulse = Timer.publish(every: 2, tolerance: 0.5, on: .main, in: .common).autoconnect()
+    private var amber: Color { scheme == .dark ? .orange : Color(red: 0.62, green: 0.31, blue: 0) }
     private var green: Color { scheme == .dark ? .green : Color(red: 0.08, green: 0.48, blue: 0.2) }
 
     var body: some View {
         let _ = appChanges
+        let work = choices.hasWork(model) || hub.busy
+        let left = work ? [] : choices.found.filter { hub.setup($0) == .stepLeft }
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Set up Arrive").font(.system(size: 22, weight: .bold))
-                Text(NotchPlacement.isOnThisMac ? "Choose what your notch shows." : "Choose what Arrive shows. Without a notch, it lives in the menu bar.").foregroundStyle(.secondary)
+                Text(work ? "Set up Arrive" : left.isEmpty ? "Arrive is ready" : left.count == 1 ? "One step left" : "\(left.count) steps left")
+                    .font(.system(size: 22, weight: .bold))
+                Text(subtitle(work: work, left: left.count)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             section("Your agents") {
                 if choices.found.isEmpty {
@@ -102,27 +114,34 @@ struct SetupView: View {
                 ForEach(Array(choices.found.enumerated()), id: \.element) { index, provider in
                     if index > 0 { Divider().padding(.leading, 38) }
                     agent(provider)
+                    if provider == left.first { guide(provider, hub.step(provider)) }
                 }
             }
-            section("Also show") {
+            if left.isEmpty { section("Also show") {
                 extra("Music", "music.note", .indigo, on: model.showsPlayback, tick: $choices.music,
                       before: Self.musicQuestions, after: "macOS asks when something plays.")
                     .help(PlaybackSetup.disclosure)
                 Divider().padding(.leading, 38)
                 extra("Downloads", "arrow.down", .blue, on: model.showBrowserDownloads, tick: $choices.downloads,
                       before: "From any browser.", after: "From any browser.")
-            }
+            } }
             if let issue = model.problem ?? hub.issue {
                 Text(issue).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             }
-            Text("Your agents’ settings are backed up first. You can turn everything off again in the ⋯ menu.")
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            let work = choices.hasWork(model) || hub.busy
-            Button { if work { choices.turnOn(model) } else { close() } } label: {
-                Text(work ? "Turn On" : "Done").frame(maxWidth: .infinity)
+            if work {
+                Text("Your agents’ settings are backed up first. You can turn everything off again in the ⋯ menu.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            .buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut(.defaultAction)
-            .disabled(hub.busy || work && model.paths == nil)
+            if left.isEmpty {
+                Button { if work { choices.turnOn(model) } else { close() } } label: {
+                    Text(work ? "Turn On" : "Done").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut(.defaultAction)
+                .disabled(hub.busy || work && model.paths == nil)
+            } else {
+                Button(action: close) { Text("Later").frame(maxWidth: .infinity) }
+                    .controlSize(.large).help("The open notch keeps a small reminder.")
+            }
         }
         .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 24)
         .frame(width: 400)
@@ -131,7 +150,42 @@ struct SetupView: View {
         .tint(.indigo)
         .onExitCommand(perform: close)
         .onReceive(Self.appChange) { _ in appChanges += 1 }
+        .onReceive(pulse) { _ in hub.checkCodex() }
+        .onAppear { hub.checkCodex() }
         .background { Button("Close", action: close).keyboardShortcut("w").hidden() }
+    }
+
+    private func subtitle(work: Bool, left: Int) -> String {
+        if work { return NotchPlacement.isOnThisMac ? "Choose what your notch shows." : "Choose what Arrive shows. Without a notch, it lives in the menu bar." }
+        return left == 0 ? "Start a task in any of your agents and it appears by itself."
+            : "Only you can do this. Arrive notices when it’s done."
+    }
+
+    /// What to click, in order, right below its agent.
+    private func guide(_ provider: AgentProvider, _ step: AgentStep) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if case .openLink = step.action { stepButton(provider, step) }
+            ForEach(Array(step.how.enumerated()), id: \.offset) { index, text in
+                // The last one only explains what Codex shows.
+                let note = provider == .codex && index == step.how.count - 1
+                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                    Text(note ? "" : "\(index + 1).").monospacedDigit().foregroundStyle(.secondary).frame(width: 14, alignment: .trailing)
+                    Text(text).foregroundStyle(note ? .secondary : .primary).fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.system(size: 12.5))
+                .accessibilityElement(children: .combine)
+            }
+            if step.action == .reopen { stepButton(provider, step) }
+        }
+        .padding(.leading, 38).padding(.bottom, 11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func stepButton(_ provider: AgentProvider, _ step: AgentStep) -> some View {
+        Button(step.title) { hub.take(step, for: provider) }
+            .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+            .help(step.action == .reopen ? "Asks \(provider.displayName) to quit, then opens it again." : "")
+            .padding(.vertical, 3)
     }
 
     static var musicQuestions: String {
@@ -149,20 +203,30 @@ struct SetupView: View {
     }
 
     private func agent(_ provider: AgentProvider) -> some View {
-        let on = hub.enabled.contains(provider), works = on && hub.worked.contains(provider)
-        let step = on && !works ? hub.step(provider) : nil
-        return row(provider.displayName, line: on ? step?.line : hub.failures[provider],
-                   failed: !on, badge: AgentBadge(provider: provider)) {
-            if works { state(hub.hasReported(provider) ? "Working" : "Connected") }
-            else if hub.connecting == provider || hub.reopening.contains(provider) { ProgressView().controlSize(.small) }
-            else if let step, step.action != nil {
-                Button(step.title) { hub.take(step, for: provider) }
-                    .help(step.action == .reopen ? "Asks \(provider.displayName) to quit, then opens it again." : "")
+        let state = hub.setup(provider)
+        let step = state == .waiting ? hub.step(provider) : nil
+        return row(provider.displayName, line: line(provider, state), failed: state == .off, badge: AgentBadge(provider: provider)) {
+            switch state {
+            case .connecting: ProgressView().controlSize(.small)
+            case .working: self.state(hub.hasReported(provider) ? "Working" : "Connected")
+            case .stepLeft: Text("One step left").font(.system(size: 12, weight: .semibold)).foregroundStyle(amber)
+            case .waiting: if let step, step.action != nil { Button(step.title) { hub.take(step, for: provider) } }
+            case .off:
+                if !hub.enabled.contains(provider) {
+                    tick(provider.displayName, Binding(get: { choices.agents.contains(provider) },
+                        set: { if $0 { choices.agents.insert(provider) } else { choices.agents.remove(provider) } }))
+                }
             }
-            else if !on {
-                tick(provider.displayName, Binding(get: { choices.agents.contains(provider) },
-                    set: { if $0 { choices.agents.insert(provider) } else { choices.agents.remove(provider) } }))
-            }
+        }
+    }
+
+    private func line(_ provider: AgentProvider, _ state: AgentSetup) -> String? {
+        switch state {
+        case .off: hub.failures[provider]
+        case .connecting: hub.reopening.contains(provider) ? "Reopening…" : "Connecting…"
+        // An open session read its settings before Arrive was there.
+        case .waiting: provider.info.restarts || provider == .codex ? "Waiting for its first task." : "Waiting for its first task in a new session."
+        case .stepLeft, .working: nil
         }
     }
 

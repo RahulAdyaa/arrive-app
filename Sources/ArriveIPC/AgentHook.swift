@@ -21,7 +21,7 @@ struct AgentOrigin: Equatable {
 
     // Query the individual ancestor only. No NSApplication or window list is
     // required. A regular app can have no bundle ID and still be a valid target.
-    private static func regularApp(_ pid: pid_t) -> String? {
+    static func regularApp(_ pid: pid_t) -> String? {
         guard let app = NSRunningApplication(processIdentifier: pid),
               app.activationPolicy == .regular, !app.isTerminated else { return nil }
         return app.bundleIdentifier ?? ""
@@ -61,23 +61,10 @@ struct AgentOrigin: Equatable {
 
     static func current(_ provider: AgentProvider) -> Self {
         var origin = Self()
-        var pid = getppid()
-        var buffer = [CChar](repeating: 0, count: 4096)
-        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
-        for _ in 0..<24 {
-            guard pid > 1 else { break }
-            var info = proc_bsdinfo()
-            guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { break }
-            if proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 {
-                origin.inspect(pid, path: String(cString: buffer), provider: provider)
-            }
-            if origin.tty == nil, info.e_tdev != UInt32.max,
-               devname_r(dev_t(bitPattern: info.e_tdev), S_IFCHR, &buffer, Int32(buffer.count)) != nil {
-                let tty = "/dev/" + String(cString: buffer)
-                if isTTY(tty) { origin.tty = tty }
-            }
-            guard origin.applicationPID == nil, let parent = Int32(exactly: info.pbi_ppid) else { break }
-            pid = parent
+        Ancestors.walk(from: getppid()) { pid, path, tty in
+            if let path { origin.inspect(pid, path: path, provider: provider) }
+            if origin.tty == nil { origin.tty = tty }
+            return origin.applicationPID == nil
         }
         origin.readConversation(from: ProcessInfo.processInfo.environment, provider: provider)
         return origin

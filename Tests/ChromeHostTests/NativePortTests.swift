@@ -112,7 +112,7 @@ private final class NativePort {
     #expect(ack["id"] as? String == id && ack["seq"] as? Int == 5)
     let job = try #require(received.withLock { $0 })
     #expect(job.title == "Example.pdf")
-    #expect(job.download == DownloadInfo(isLarge: false, endedAt: Date(timeIntervalSince1970: Double(now - 100) / 1_000), total: 100))
+    #expect(job.download == DownloadInfo(isLarge: false, endedAt: Date(timeIntervalSince1970: Double(now - 100) / 1_000), total: 100, received: 100))
 
     // Keep a native frame incomplete while the hub invokes the prior offer.
     try port.send(frame.prefix(6))

@@ -73,13 +73,16 @@ struct NotchEvent: Equatable {
 
     @MainActor init(running job: Activity, progress: Double?, model: HubModel, now: Date = .now) {
         let subtitle: String
+        let size = job.download?.size
         if let detail = job.downloadDetail {
             subtitle = detail
         } else if let eta = job.eta, eta > now {
             let seconds = eta.timeIntervalSince(now)
             let remaining = seconds < 60 ? "\(Int(ceil(seconds))) sec" :
                 (seconds < 3600 ? "\(Int((seconds / 60).rounded())) min" : duration(seconds))
-            subtitle = "About \(remaining) left"
+            subtitle = size.map { "\($0) · about \(remaining) left" } ?? "About \(remaining) left"
+        } else if let size {
+            subtitle = size
         } else {
             subtitle = "Running for \(duration(now.timeIntervalSince(job.startedAt)))"
         }

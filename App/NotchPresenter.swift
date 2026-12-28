@@ -40,6 +40,9 @@ final class NotchPanelPresenter {
     private let trackMouse: Bool
     private var wave: MusicWave?
     private var wavePoll: Task<Void, Never>?
+    private var watchRest: Duration?
+    private var workWings: WorkWings?
+    var makeWork: () -> WorkWings = { WorkWings() }
     private var waveEnabled = false
     private var displayAsleep = false
     private var menuCheck: (screen: NSScreen, date: ContinuousClock.Instant, hidden: Bool)?
@@ -73,9 +76,15 @@ final class NotchPanelPresenter {
             guard let self, self.content.peek?.rows.contains(where: { $0.id == key && $0.canReveal }) == true
             else { return }
             self.model?.reveal(key)
+        }, onOpen: { [weak self] key in
+            guard let self, self.content.peek?.rows.contains(where: { $0.id == key }) == true else { return }
+            self.openSource(key)
         }, onSong: { [weak self] player, command in
             guard let self, self.content.settled, self.content.peek?.player?.matches(player) == true else { return }
             self.model?.press(command, on: player)
+        }, onOpenSong: { [weak self] player in
+            guard let self, self.content.peek?.player?.matches(player) == true else { return }
+            self.openPlayer(player)
         }, wave: model?.openWave, onNowPlayingOffer: { [weak self] accepted in
             guard let self, let model = self.model, self.content.settled,
                   self.content.peek?.offerNowPlaying == true, NotchPeek(model: model).offerNowPlaying else { return }
@@ -102,6 +111,16 @@ final class NotchPanelPresenter {
             guard self.model?.agents.open(id) == true else { return }
             self.resetPeek()
             self.syncWave()
+        }, onConnect: { [weak self] accepted in
+            guard let self, let model = self.model, self.content.settled, self.content.peek?.connect != nil else { return }
+            if accepted {
+                self.resetPeek()
+                if self.content.peek?.stepLeft == nil { model.connectFound() } else { model.onSetup?() }
+            } else {
+                if let provider = self.content.peek?.stepLeft { model.agents.leaveStep(provider) }
+                else { model.agents.declineUnconnected() }
+                self.render()
+            }
         })
         let host = NotchHostingView(rootView: button)
         model?.openWave.onChange = { [weak self] in self?.syncWave() }
@@ -109,6 +128,8 @@ final class NotchPanelPresenter {
             guard let self, self.currentEvent?.hasLog == true else { return }
             self.openDetails(logKey: self.currentEvent?.key)
         }
+        host.opensJob = { [weak self] in self?.model?.place($0) != nil }
+        host.onOpenJob = { [weak self] in self?.openSource($0) }
         host.onOpenAgent = { [weak self] event in
             guard let self, !self.content.agentsHold, event == self.currentEvent, let id = event.agentID else { return }
             if event.kind == .agent, self.model?.agents.canAnswer(id) == true { self.openDetails(); return }
@@ -177,6 +198,26 @@ final class NotchPanelPresenter {
         }
     }
 
+    /// The panel if the source is gone, so that no click is for nothing.
+    private func openSource(_ key: ActivityKey) {
+        if model?.open(key) == true { resetPeek(); syncWave() } else { openDetails(logKey: nil) }
+    }
+
+    private func openPlayer(_ player: SongPlayer) {
+        if model?.open(player) == true { resetPeek(); syncWave() } else { openDetails() }
+    }
+
+    /// A click on what the closed notch shows beside the camera.
+    func pressWings(music: Bool) {
+        guard let model, content.placement != nil, !content.isOpen, !detailsVisible() else { return }
+        if music {
+            if let player = model.player { openPlayer(player) } else { openDetails() }
+            return
+        }
+        let working = model.agents.rows.filter { $0.state == .working }
+        if working.count == 1, model.agents.open(working[0].id) { syncWave() } else { openDetails() }
+    }
+
     private func openDetails(logKey: ActivityKey? = nil) {
         guard let screen = panel.screen, let placement = content.placement else { return }
         handoffHeight = content.peek?.height ?? (currentEvent == nil ? 0 : placement.wings.depth)
@@ -224,7 +265,7 @@ final class NotchPanelPresenter {
         } ?? false
         // Reverse a half-open spring directly. Once settled, retain the
         // normal exit grace while crossing rows and rounded corners.
-        let pill = inside && currentEvent != nil && point.map { host.overPill($0) || host.overAgentCard($0) } == true
+        let pill = inside && currentEvent != nil && point.map { host.overPill($0) || host.overCard($0) } == true
         // The window is larger than the black shape. Around it, clicks belong
         // to the menu bar and the apps below.
         if (content.isOpen || currentEvent != nil) && panel.ignoresMouseEvents == inside {
@@ -274,31 +315,45 @@ final class NotchPanelPresenter {
     }
 
     func disableWave() {
-        wavePoll?.cancel()
-        wavePoll = nil
+        watch(every: nil)
         menuCheck = nil
         if waveEnabled { wave?.disable() }
         waveEnabled = false
+        workWings?.hide(animated: false)
+    }
+
+    /// While something is beside the camera, look now and then whether a full
+    /// screen has hidden the menu bar.
+    private func watch(every rest: Duration?) {
+        guard rest != watchRest else { return }
+        watchRest = rest
+        wavePoll?.cancel()
+        wavePoll = rest.map { rest in
+            Task { [weak self] in
+                while !Task.isCancelled {
+                    do { try await Task.sleep(for: rest) } catch { return }
+                    guard let self, !Task.isCancelled else { return }
+                    self.syncWave()
+                }
+            }
+        }
     }
 
     private func syncWave() {
         let waiting = model?.agents.waiting.isEmpty == false
         host.showAttention(waiting && hover.state == .compact && !detailsVisible() && !displayAsleep)
-        guard let model, !model.hideNotch, model.showsWave,
-              let placement = content.placement, panel.isVisible,
+        guard let model, !model.hideNotch, let placement = content.placement, panel.isVisible,
               let screen = panel.screen, !displayAsleep, !model.systemAsleep else {
-            if waveEnabled { disableWave() }
+            disableWave()
             return
         }
-        if wave == nil {
-            let sampler = WaveCapture()
-            sampler.accessChanged = { [weak model] access in
-                guard let model, model.showMusicWave, !model.showAnySound else { return }
-                model.updateAudioAccess(access)
-            }
-            wave = MusicWave(surface: WaveWings(), sampler: sampler)
+        let sign = WorkSign(model.agents.rows), music = model.showsWave
+        if !music && waveEnabled { disableWave() }
+        guard music || sign != nil else {
+            watch(every: nil)
+            workWings?.hide(animated: true)
+            return
         }
-        waveEnabled = true
         var covered = waiting || hover.state != .compact || transitioning || settle != nil ||
             content.isOpen || detailsVisible() || model.ringing != nil
         if !covered {
@@ -311,29 +366,42 @@ final class NotchPanelPresenter {
                 menuCheck = (screen, .now, covered)
             }
         }
+        let playing = music && (model.sound != nil || model.song?.isPlaying == true)
+        if music { syncMusic(model, placement, playing: playing, covered: covered, sign: sign) }
+        if let sign, !covered, !(music && wave?.isVisible == true) {
+            let wings = workWings ?? makeWork()
+            workWings = wings
+            wings.onPress = { [weak self] in self?.pressWings(music: false) }
+            wings.show(placement: placement, sign: sign, still: reduceMotion() || lowPower())
+        } else {
+            workWings?.hide(animated: true)
+        }
+        watch(every: playing ? .seconds(1) : sign != nil ? .seconds(3) : nil)
+    }
+
+    private func syncMusic(_ model: HubModel, _ placement: NotchPlacement, playing: Bool, covered: Bool, sign: WorkSign?) {
+        if wave == nil {
+            let sampler = WaveCapture()
+            sampler.accessChanged = { [weak model] access in
+                guard let model, model.showMusicWave, !model.showAnySound else { return }
+                model.updateAudioAccess(access)
+            }
+            let wings = WaveWings()
+            wings.onPress = { [weak self] in self?.pressWings(music: true) }
+            wave = MusicWave(surface: wings, sampler: sampler)
+        }
+        waveEnabled = true
+        wave?.onHide = { [weak self] in self?.syncWave() }
         let player: WavePlayer?
         if let sound = model.sound {
             player = WavePlayer(source: .other, pid: sound.pid, sound: sound)
         } else if let song = model.song {
             player = playerPID(song.source).map { WavePlayer(source: song.source.wave, pid: $0) }
         } else { player = nil }
-        let playing = model.sound != nil || model.song?.isPlaying == true
+        wave?.setWork(sign)
         wave?.update(player: player, playing: playing, placement: placement,
                      covered: covered, reduceMotion: reduceMotion(), lowPower: lowPower(),
                      shared: model.showAnySound ? model.soundMonitor : nil, cover: model.cover, view: model.openWave.bars)
-
-        if !playing {
-            wavePoll?.cancel()
-            wavePoll = nil
-        } else if wavePoll == nil {
-            wavePoll = Task { [weak self] in
-                while !Task.isCancelled {
-                    do { try await Task.sleep(for: .seconds(1)) } catch { return }
-                    guard let self, !Task.isCancelled else { return }
-                    self.syncWave()
-                }
-            }
-        }
     }
 
     func updateRing() {
@@ -477,7 +545,11 @@ final class NotchPanelPresenter {
         host.animate(speed: speed, event: event) { [weak self] in
             guard let self else { return }
             self.transitioning = false
-            if !opening { self.openLayout = nil }
+            if !opening {
+                self.openLayout = nil
+                self.model?.agents.findAgents()
+                self.model?.agents.checkCodex()
+            }
             self.coolDisplay()
             self.hover.motionFinished()
             // Leave the final spring frame free of SwiftUI and mask changes.

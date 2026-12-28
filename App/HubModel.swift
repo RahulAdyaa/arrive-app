@@ -121,9 +121,51 @@ final class HubModel: ObservableObject {
     func reveal(_ key: ActivityKey) {
         guard let job = store.records[key]?.activity, canReveal(job) else { return }
         guard let file = browserDownloads.file(key) else { onReveal?(key, job.seq); return }
-        if FileManager.default.fileExists(atPath: file.path) { NSWorkspace.shared.activateFileViewerSelecting([file]) }
-        else { showNotice("That file was moved or deleted.") }
+        if !openPlace(.file(file)) { showNotice("That file was moved or deleted.") }
     }
+
+    /// The app that each job's first message came from, for as long as its row.
+    private var origins: [ActivityKey: SourceApp] = [:]
+    /// Replaced in tests. Nothing of the person's is opened there.
+    var openPlace: (SourcePlace) -> Bool = { SourceOpen.open($0) }
+
+    /// Comes just before the activity itself, so its row doesn't exist yet.
+    func setOrigin(_ key: ActivityKey, _ app: SourceApp?) {
+        if origins.count >= 256 { origins = origins.filter { store.records[$0.key] != nil } }
+        guard origins[key] != app else { return }
+        origins[key] = app
+        if store.records[key] != nil { schedulePublication() }
+    }
+
+    /// Where a click on this row leads. Nil for clocks, which live in Arrive.
+    func place(_ key: ActivityKey) -> SourcePlace? {
+        guard !key.isClock, let job = store.records[key]?.activity else { return nil }
+        if canReveal(job) { return browserDownloads.file(key).map(SourcePlace.file) ?? .reveal }
+        if let run = job.run { return .page(run.page) }
+        if job.source == DownloadInfo.localSource { return browserDownloads.source(key) }
+        return origins[key].map(SourcePlace.app)
+    }
+
+    /// False if there is nothing to open any more. Arrive then shows its panel.
+    @discardableResult func open(_ key: ActivityKey) -> Bool {
+        guard let place = place(key) else { return false }
+        if store.records[key].map({ canReveal($0.activity) }) == true { reveal(key); return true }
+        return openPlace(place)
+    }
+
+    /// The player, or the app that makes the sound. Nil if macOS can't say.
+    func place(_ player: SongPlayer) -> SourcePlace? {
+        if let sound = player.sound {
+            guard sound.key != "web", !sound.key.hasPrefix("other:") else { return nil }
+            // It was found running, so it started before this moment.
+            return .app(SourceApp(pid: sound.pid, name: sound.name, bundle: sound.path == sound.key ? nil : sound.key))
+        }
+        return player.song.map { song in
+            .running(bundle: song.source.bundleID, name: song.source.isBrowser ? "Chrome" : song.source.applicationName)
+        }
+    }
+
+    @discardableResult func open(_ player: SongPlayer) -> Bool { place(player).map(openPlace) ?? false }
 
     let shelf = FileShelf()
     @Published private(set) var showShelf: Bool
@@ -174,6 +216,14 @@ final class HubModel: ObservableObject {
     var onSetup: (() -> Void)?
 
     func requestPlayback() { if offersPlayback { onSetup?() } }
+
+    /// The line in the open notch. The setup window shows what is left, and
+    /// with several agents each one's tick.
+    func connectFound() {
+        let found = agents.unconnected
+        if found.count == 1 { agents.connect(found) }
+        onSetup?()
+    }
 
     func declinePlayback() {
         guard offersPlayback else { return }
@@ -742,6 +792,7 @@ final class HubModel: ObservableObject {
         }
         self.browserDownloads.isAwaited = { [weak self] in self?.inGroup($0) == true }
         self.browserDownloads.onActivity = { [weak self] in _ = try? self?.accept($0) }
+        self.browserDownloads.onBrowser = { [weak self] in self?.schedulePublication() }
         self.browserDownloads.onWithdraw = { [weak self] in self?.dismiss([$0]) }
         output?.onChange = { [weak self] in
             self?.updatePlayer()
@@ -1138,6 +1189,7 @@ final class HubModel: ObservableObject {
             timedRuns[key] = nil
             revealable[key] = nil
             browserDownloads.forget(key)
+            origins[key] = nil
             forgetRun(record.activity)
             if key.terminalSource == .run { ErrorTail.remove(id: key.id, paths: paths) }
         }

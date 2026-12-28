@@ -27,6 +27,7 @@ protocol WaveLevels: AnyObject {
 protocol WaveSurface: WaveLevels {
     func setPlayer(_ player: WavePlayer?, heardSignal: Bool)
     func setCover(_ cover: SongCover?)
+    func setWork(_ sign: WorkSign?)
     func show(placement: NotchPlacement, source: WaveSource, paused: Bool, reduceMotion: Bool)
     func hide(animated: Bool)
 }
@@ -34,6 +35,7 @@ protocol WaveSurface: WaveLevels {
 extension WaveSurface {
     func setPlayer(_ player: WavePlayer?, heardSignal: Bool) {}
     func setCover(_ cover: SongCover?) {}
+    func setWork(_ sign: WorkSign?) {}
 }
 extension WaveWings: WaveSurface {}
 
@@ -59,6 +61,10 @@ final class MusicWave {
     private var lowPower = false
     private var skipped: [Float]?
     private var skipsNext = false
+    /// The music is beside the camera.
+    private(set) var isVisible = false
+    /// It left after a pause, with no update from outside.
+    var onHide: (() -> Void)?
 
     init(surface: WaveSurface, sampler: WaveSampling, pauseDuration: Duration = .seconds(3)) {
         self.surface = surface
@@ -79,6 +85,8 @@ final class MusicWave {
         view?.levels(nil)
     }
 
+    func setWork(_ sign: WorkSign?) { surface.setWork(sign) }
+
     // The next update restarts an eligible legacy player. Shared taps
     // have their own lifetime and are retried by SoundMonitor instead.
     func retry() {
@@ -97,6 +105,7 @@ final class MusicWave {
         playing = false
         (shared ?? sampler).reset()
         shared = nil
+        isVisible = false
         surface.hide(animated: true)
     }
 
@@ -120,7 +129,9 @@ final class MusicWave {
                 do { try await Task.sleep(for: duration) } catch { return }
                 guard let self, !Task.isCancelled else { return }
                 self.pause = nil
+                self.isVisible = false
                 self.surface.hide(animated: true)
+                self.onHide?()
             }
         }
         player = next
@@ -135,6 +146,7 @@ final class MusicWave {
         let open = nextView != nil && next != nil
         let visible = !open && !covered && placement != nil && next != nil && (playing || pause != nil)
         if !(visible || open) || still || !playing || sampling != next { stopSampling() }
+        isVisible = visible
         if visible, let placement, let next {
             surface.show(placement: placement, source: next.source, paused: !playing, reduceMotion: still)
         } else {

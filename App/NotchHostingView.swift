@@ -1,4 +1,5 @@
 import AppKit
+import HubCore
 import SwiftUI
 import QuartzCore
 
@@ -12,6 +13,13 @@ final class NotchHostingView: NSView {
     private let camera = CALayer()
     private let attentionDot = CALayer()
     var onOpenAgent: ((NotchEvent) -> Void)?
+    /// A card's job, unless a click has nowhere to go but the panel.
+    var onOpenJob: ((ActivityKey) -> Void)?
+    var opensJob: (ActivityKey) -> Bool = { _ in false }
+    private var openJob: ActivityKey? {
+        guard let event, event.agentID == nil, event.kind != .ring, let key = event.key, opensJob(key) else { return nil }
+        return key
+    }
 
     func showAttention(_ visible: Bool) {
         let hidden = !visible
@@ -467,10 +475,10 @@ final class NotchHostingView: NSView {
         return rect.contains(local) && containsSurface(point)
     }
 
-    /// The whole card opens its agent, so its text is a click target as well.
+    /// The whole card opens its agent or its job, so its text is a click target as well.
     /// Beside the camera, resting still brings up the list.
-    func overAgentCard(_ point: CGPoint) -> Bool {
-        guard let event, event.agentID != nil, event.pill != nil,
+    func overCard(_ point: CGPoint) -> Bool {
+        guard let event, (event.agentID != nil && event.pill != nil) || openJob != nil,
               let placement = rootView.content.placement, point.y < placement.frame.minY else { return false }
         return containsSurface(point)
     }
@@ -480,6 +488,7 @@ final class NotchHostingView: NSView {
         if event.kind == .ring { onStopRing?() }
         else if event.agentID != nil { onOpenAgent?(event) }
         else if event.hasLog, let onViewLog { onViewLog() }
+        else if let openJob { onOpenJob?(openJob) }
         else { rootView.onPress() }
     }
 
@@ -489,6 +498,7 @@ final class NotchHostingView: NSView {
         if self.event?.kind == .ring, event.clickCount > 1 { return }
         if (self.event?.agentID != nil && self.event?.pill != nil) ||
             overPill(window.convertPoint(toScreen: event.locationInWindow)) { pressPill() }
+        else if let openJob { onOpenJob?(openJob) }
         else { rootView.onPress() }
     }
 

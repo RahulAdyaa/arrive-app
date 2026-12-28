@@ -37,7 +37,7 @@ private struct Run: Decodable {
 /// Each invocation follows one attempt. All HTTP, clock and socket effects
 /// are supplied at the boundary so a recorded run can be replayed offline.
 struct Follower {
-    static let source = "github.actions"
+    static let source = ActionsRun.source
     let target: RunTarget
     let get: (String?) async throws -> Page
     let publish: (Activity) throws -> Void
@@ -120,7 +120,8 @@ struct Follower {
             func snapshot(at time: Date) -> Activity {
                 seq += 1
                 return Activity(source: Self.source, id: identity, seq: seq, title: title,
-                                state: state, startedAt: first.runStartedAt ?? first.createdAt, updatedAt: time)
+                                state: state, startedAt: first.runStartedAt ?? first.createdAt, updatedAt: time,
+                                run: ActionsRun(repository: target.repository, id: target.id))
             }
             try await deliver(snapshot(at: received), schedule: schedule)
             if state != .running { return state }

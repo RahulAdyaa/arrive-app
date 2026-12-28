@@ -140,20 +140,12 @@ struct FlightRow: View {
     }
 
     private func timing(at now: Date) -> some View {
-        let value = trailing(at: now)
+        let value = row.trailing(at: now, detailed: detailed)
         return Text(value)
             .font(large ? .body.monospacedDigit() : .subheadline.monospacedDigit())
             .foregroundStyle(.second)
             .contentTransition(reduced ? .opacity : .numericText())
             .animation(detailed ? .smooth(duration: 0.22) : nil, value: value)
             .lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
-    }
-
-    private func trailing(at now: Date) -> String {
-        if row.id.isClock { return row.value(at: now) }
-        if row.status == .succeeded, detailed, let end = row.end { return duration(end.timeIntervalSince(row.start)) }
-        if row.status == .lost { return "Lost" }
-        if let detail = row.downloadDetail { return detail }
-        return row.value(at: now)
     }
 }
