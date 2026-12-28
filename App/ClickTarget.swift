@@ -10,7 +10,8 @@ struct SourceLink {
 extension View {
     /// Rows that open something light up under the pointer, as in macOS's own
     /// menus. SwiftUI's hover only works in an active window, which the notch
-    /// never is.
+    /// never is. It lights up at once, as menus do: on macOS 15 a fade could
+    /// stay at its start.
     func highlights(_ on: Bool = true, radius: CGFloat = 8, reach: CGSize = .zero) -> some View {
         modifier(Highlight(on: on, radius: radius, reach: reach))
     }
@@ -37,7 +38,6 @@ private struct Highlight: ViewModifier {
             if on {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
                     .fill(.primary.opacity(over ? 0.1 : 0))
-                    .animation(.easeOut(duration: 0.12), value: over)
                     .overlay { PointerWatch(over: $over) }
                     .padding(.horizontal, -reach.width).padding(.vertical, -reach.height)
             }

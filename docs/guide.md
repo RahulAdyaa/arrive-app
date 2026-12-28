@@ -11,7 +11,7 @@ Everything Arrive can do, and how to set it up. Commands run from the repository
 
 ## Which Macs
 
-- **Arrive runs** on macOS 14 or later, Apple silicon or Intel. Without a notch it lives in the menu bar.
+- **Arrive is for MacBooks with a notch**, with macOS 14 or later. With the lid closed and an external display, it lives in the menu bar.
 - **Building it** with `./install.sh` needs macOS **15.6** or later, because Apple's developer tools, version 26, don't run on anything older.
 - Some features need more, such as macOS 14.2 for sound. [The whole table](compatibility.md#macs) also says what hasn't been tested yet.
 

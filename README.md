@@ -6,7 +6,7 @@
 
 **Everything happening on your Mac, in the notch.**
 
-See your AI agents, builds, downloads and music at a glance.<br>
+For MacBooks with a notch. See your AI agents, builds, downloads and music at a glance.<br>
 Arrive tells you when something finishes or needs you, so you can stay in the app you're using.
 
 ![macOS 14 or later](https://img.shields.io/badge/macOS-14%2B-12161f?style=flat-square) ![Swift 6](https://img.shields.io/badge/Swift-6-12161f?style=flat-square) ![Runs locally](https://img.shields.io/badge/runs-locally-12161f?style=flat-square) ![MIT licence](https://img.shields.io/badge/licence-MIT-1fbf9c?style=flat-square)
@@ -40,7 +40,7 @@ You start an agent, a build or a download, then keep checking whether it's done.
 2. **When something finishes or needs you**, the notch grows for a moment and tells you.
 3. **When you point at it**, it opens and shows what's running. Click it for the full list.
 
-No notch on your Mac? Arrive works from the menu bar too.
+With the lid closed and an external display, Arrive waits in the menu bar.
 
 ## Install
 
@@ -56,7 +56,7 @@ curl -fsSL https://raw.githubusercontent.com/RahulAdyaa/arrive-app/main/get.sh |
 
 **4. Start a new agent session.** It appears in the notch.
 
-You need macOS 14 or later, on Apple silicon or Intel. You don't need developer tools or a password. macOS may ask for permission when a feature first needs it.
+You need a **MacBook with a notch**, the black camera cutout at the top of the screen, and macOS 14 or later. Many MacBook Pro models since 2021 and MacBook Air models since 2022 have one. On other Macs the installer stops and changes nothing. You don't need developer tools or a password. macOS may ask for permission when a feature first needs it.
 
 | To | Do this |
 | --- | --- |
@@ -104,7 +104,7 @@ Everything stays on your Mac. Arrive has no account and no analytics, and it nev
 Arrive is an early preview. This is what's still to do:
 
 - [ ] Try the agents marked "only with samples" with the real tools
-- [ ] Test on macOS 14 and on more Macs
+- [ ] Test on macOS 14 and on more MacBooks with a notch
 - [ ] Test calls and downloads with more apps and browsers
 - [ ] Show iPhone calls in the notch
 - [ ] Update from inside the app, without Terminal

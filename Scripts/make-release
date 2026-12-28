@@ -1,5 +1,6 @@
 #!/bin/bash
-# Makes the files of a release in .build/release-files, for both chips:
+# Makes the files of a release in .build/release-files, for Apple
+# chips, because every MacBook with a notch has one:
 #   Arrive.zip, Arrive.zip.sha256 and notes.md
 # The version is the one in Resources/Info.plist. It uploads nothing.
 # The same commit and Apple tools give the same programs. The zip can differ by
@@ -21,12 +22,12 @@ rm -rf -- "$out"
 mkdir -p "$out"
 stage="$(mktemp -d "$PWD/.build/.release.XXXXXX")"
 trap 'rm -rf -- "$stage"' EXIT
-ARRIVE_UNIVERSAL=1 Scripts/build-app release "$stage/built"
+Scripts/build-app release "$stage/built"
 mkdir "$stage/zip"
 app="$stage/zip/Arrive.app"
 mv "$stage/built/Arrive.app.off" "$app"
 for program in "$app"/Contents/MacOS/* "$app"/Contents/Frameworks/*.framework/MediaRemoteAdapter; do
-    [[ "$(lipo -archs "$program" | tr ' ' '\n' | sort | xargs)" == "arm64 x86_64" ]] || { echo "Not for both chips: $program" >&2; exit 1; }
+    [[ "$(lipo -archs "$program" | xargs)" == arm64 ]] || { echo "Not for Apple chips only: $program" >&2; exit 1; }
     if strings -a "$program" | grep -qF "$PWD"; then echo "A folder of this Mac is in $program" >&2; exit 1; fi
 done
 # A zip holds the time of every file, so all get the time of the commit.
@@ -36,7 +37,7 @@ codesign --verify --deep --strict "$app"
 ditto -c -k --keepParent --norsrc --noextattr --noqtn --noacl "$app" "$out/Arrive.zip"
 (cd "$out" && shasum -a 256 Arrive.zip > Arrive.zip.sha256)
 cat > "$out/notes.md" <<TEXT
-Arrive $version needs macOS 14 or later, on Apple silicon or Intel. To install or update it, paste this into Terminal:
+Arrive $version needs a MacBook with a notch and macOS 14 or later. To install or update it, paste this into Terminal:
 
 \`\`\`sh
 curl -fsSL https://raw.githubusercontent.com/RahulAdyaa/arrive-app/main/get.sh | bash

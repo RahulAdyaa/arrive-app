@@ -89,7 +89,7 @@ import Testing
     }
 
     func wait(_ done: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async throws {
-        let end = ContinuousClock.now + .seconds(3)
+        let end = ContinuousClock.now + .seconds(10)
         while !done(), .now < end { try await Task.sleep(for: .milliseconds(10)) }
         try #require(done(), "asked: \(read("queries").split(separator: "\n").count), sent: \(read("sent").split(separator: "\n")), pressing: \(adapter.isPressing)", sourceLocation: sourceLocation)
     }

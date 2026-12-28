@@ -1,4 +1,4 @@
-# A tag like v0.1.0 builds the app, tries it on four kinds of Mac and prepares
+# A tag like v0.1.0 builds the app, tries it on two versions of macOS and prepares
 # a DRAFT release. Only the owner sees a draft, and publishes it by hand.
 # A push to main that changes more than words runs the same checks, without
 # the draft.
@@ -55,8 +55,8 @@ jobs:
     strategy: &macs
       fail-fast: false
       matrix:
-        # The first two are Apple silicon.
-        mac: [macos-15, macos-26, macos-15-intel, macos-26-intel]
+        # Apple chips only, as in every MacBook with a notch.
+        mac: [macos-15, macos-26]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

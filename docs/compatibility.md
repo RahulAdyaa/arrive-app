@@ -68,7 +68,7 @@ To know that you were in the app, Arrive asks macOS how long ago the mouse or ke
 
 ## Macs
 
-Arrive is made for macOS 14 or later, on Apple silicon or Intel.
+Arrive is made for MacBooks with a notch, with macOS 14 or later. The installer stops on other Macs.
 
 | Feature | Needs | Where that is missing | Tested |
 | --- | --- | --- | --- |
@@ -86,4 +86,4 @@ Arrive is made for macOS 14 or later, on Apple silicon or Intel.
 | Timers, alarms, stopwatch | — | — | Automatic tests |
 | Building with `install.sh` | macOS **15.6**, Apple's tools version 26, 1 GB | It says so. The finished app still works | Apple silicon, macOS 27 |
 
-**Not tested yet:** macOS 14, 15 and 26, a real Intel Mac, and a 60 Hz screen with a notch. The Intel version passes its start test under Rosetta on Apple silicon.
+**Not tested yet:** macOS 14, and a 60 Hz screen with a notch. On macOS 15 and 26 only the automatic tests ran, on Macs without a notch.
