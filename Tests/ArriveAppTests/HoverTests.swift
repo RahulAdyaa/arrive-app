@@ -245,7 +245,8 @@ struct HoverTests {
         hover.onIntent = { intent.append($0) }
         hover.enqueue(running)
         hover.canPresent = { $0.kind != .running }
-        try await Task.sleep(for: .milliseconds(220))
+        #expect(hover.busy)
+        for _ in 0..<300 where hover.busy { try await Task.sleep(for: .milliseconds(10)) }
         #expect(!hover.busy && hover.state == .compact)
         #expect(intent == [true, false])
 

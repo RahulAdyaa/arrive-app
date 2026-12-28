@@ -1,3 +1,4 @@
+import HubCore
 import SwiftUI
 import ArriveIPC
 
@@ -34,11 +35,16 @@ struct AgentLine: View {
     private var waiting: Bool { row.state == .waiting }
     private var amber: Color { scheme == .dark ? AgentBadge.amber : Color(red: 0.55, green: 0.26, blue: 0) }
     private var elapsed: String { duration(row.elapsed ?? now.timeIntervalSince(row.since)) }
-    var detail: String { row.caption(row.detail + (waiting && compact && !row.saysWhen ? " · waiting " + elapsed : "")) }
+    var detail: String {
+        let text = row.detail + (waiting && compact && !row.saysWhen ? " · waiting " + elapsed : "")
+        guard compact, let app = row.opensOnly else { return row.caption(text) }
+        // First, because the end of a long line is cut off.
+        return "Opens \(app) · " + (app.hasPrefix(row.provider.displayName) ? row.status(text) : row.caption(text))
+    }
 
     var description: String {
         "\(row.spokenName), \(waiting ? "Needs you, " : "")\(row.status(row.detail, separator: ", ")), \(elapsed)" +
-            (grouped ? ", In wait group" : "")
+            (grouped ? ", In wait group" : "") + (row.opensOnly.map { ", opens \($0), not this chat" } ?? "")
     }
 
     var body: some View {
@@ -69,6 +75,9 @@ struct AgentLine: View {
                     .font(large ? .body : .system(size: compact ? 11 : 12))
                     .foregroundStyle(waiting ? AnyShapeStyle(amber) : row.state == .failed ? AnyShapeStyle(glass.text(.red, scheme)) : AnyShapeStyle(.second))
                     .lineLimit(compact ? 1 : 3)
+                if !compact, let app = row.opensOnly {
+                    Text(verbatim: "Opens \(app), not this chat").font(.caption).foregroundStyle(.second)
+                }
                 if waiting && !compact && !row.saysWhen {
                     Text("Waiting " + elapsed).font(.caption.monospacedDigit()).foregroundStyle(amber)
                 }
@@ -120,6 +129,7 @@ struct AgentPeek: View {
     let peek: NotchPeek
     let now: Date
     let open: (String) -> Void
+    var openJob: (ActivityKey) -> Void = { _ in }
     let details: () -> Void
     let wait: () -> Void
     let toggleAlerts: () -> Void
@@ -131,6 +141,18 @@ struct AgentPeek: View {
                 AgentLine(row: row, now: now, compact: true,
                           grouped: peek.group?.members.contains(row.groupKey) == true, open: open)
                     .frame(height: 41)
+            }
+            if peek.layout.download {
+                Group {
+                    if let row = peek.download {
+                        Button { if row.opens == nil { details() } else { openJob(row.id) } } label: {
+                            DownloadRow(row: row, now: now, besideAgents: true).padding(.horizontal, 7).frame(maxHeight: .infinity).contentShape(Rectangle())
+                        }
+                        .highlights(radius: 10)
+                        .accessibilityHint(row.opens ?? "Show details").help(row.opens ?? "")
+                    } else { Color.clear }
+                }
+                .frame(height: 41)
             }
             if peek.layout.usage {
                 Button(action: details) { UsageStrip(rows: peek.usage, compact: true) }

@@ -1,6 +1,12 @@
 import SwiftUI
 import HubCore
 
+private struct FillsRow: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.frame(maxHeight: .infinity).contentShape(Rectangle())
+    }
+}
+
 struct HoverJobs: View {
     let peek: NotchPeek
     let now: Date
@@ -63,7 +69,7 @@ struct HoverJobs: View {
         let log = peek.logKeys.contains(row.id)
         return HStack(spacing: 6) {
             Button { if row.opens == nil { onPress() } else { onOpen(row.id) } } label: {
-                HStack(spacing: 8) {
+                if row.showsBar { DownloadRow(row: row, now: now) } else { HStack(spacing: 8) {
                     HoverMark(row: row)
                         .frame(width: 14, height: 14)
                     VStack(alignment: .leading, spacing: 1) {
@@ -93,10 +99,9 @@ struct HoverJobs: View {
                                 .fixedSize()
                         }
                     }
-                }
-                .frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
+                } }
             }
+            .buttonStyle(FillsRow())
             .accessibilityLabel(row.spokenLabel(at: now))
             .accessibilityHint(row.opens ?? "Show details")
             .help(row.opens ?? "")

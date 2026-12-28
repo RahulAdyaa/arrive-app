@@ -190,7 +190,81 @@ final class HubModel: ObservableObject {
         showBrowserDownloads.toggle()
         defaults.set(showBrowserDownloads, forKey: "showBrowserDownloads")
         syncBrowserDownloads()
+        sayDownloadFolders()
         onChange?()
+    }
+
+    static let mostDownloadFolders = 5
+    /// Chosen in the macOS folder picker, besides Downloads itself.
+    @Published private(set) var downloadFolders: [URL]
+    /// Opens that picker, which leads to `addDownloadFolders`.
+    var onAddDownloadFolder: (() -> Void)?
+
+    func addDownloadFolders(_ picked: [URL]) {
+        var next = downloadFolders, full = false
+        for folder in picked.map(BrowserDownloads.real) where folder.path != browserDownloads.folder.path && !next.contains(where: { $0.path == folder.path }) {
+            if next.count < Self.mostDownloadFolders { next.append(folder) } else { full = true }
+        }
+        saveDownloadFolders(next)
+        if full { showNotice("Arrive can watch \(Self.mostDownloadFolders) folders besides Downloads. Remove one first.") }
+    }
+
+    func removeDownloadFolder(_ folder: URL) { saveDownloadFolders(downloadFolders.filter { $0.path != folder.path }) }
+
+    private func saveDownloadFolders(_ next: [URL]) {
+        downloadFolders = next
+        defaults.set(next.map(\.path), forKey: "downloadFolders")
+        browserDownloads.more = next
+        sayDownloadFolders()
+        onChange?()
+    }
+
+    /// One line, so long lists are cut.
+    var downloadFoldersLine: String {
+        var names = ["Downloads"] + downloadFolders.map(\.lastPathComponent)
+        if names.count > 4 { names = names.prefix(3) + ["\(names.count - 3) more"] }
+        let last = names.removeLast()
+        return "Shows files saved directly in " + (names.isEmpty ? last : names.joined(separator: ", ") + " and " + last) + "."
+    }
+
+    private func sayDownloadFolders() {
+        if showBrowserDownloads { showNotice(downloadFoldersLine) } else { clearNotice?.cancel(); notice = nil }
+    }
+
+    /// A finished download is of use for a while, to find the file.
+    static let downloadStays: TimeInterval = 300
+    private var openLists: Set<AgentUsage.Surface> = []
+    private var seenDownloads: Set<ActivityKey> = []
+    private var tidying: Task<Void, Never>?
+
+    /// The hovered notch and the clicked panel say when they open and close.
+    func setListVisible(_ surface: AgentUsage.Surface, _ shown: Bool) {
+        agents.usage.setVisible(surface, shown)
+        guard openLists.contains(surface) != shown else { return }
+        if shown { openLists.insert(surface) } else { openLists.remove(surface) }
+        seenDownloads = Set(store.records.values.filter { Self.isOver($0.activity) }.map(\.activity.key))
+        tidyDownloads()
+    }
+
+    /// A failure stays until somebody clears it.
+    private static func isOver(_ job: Activity) -> Bool { job.isDownload && (job.state == .succeeded || job.state == .cancelled) }
+
+    /// Finished downloads leave by themselves, once they have been seen and no
+    /// list is open. Nothing happens to the files.
+    func tidyDownloads(at now: Date = .now) {
+        tidying?.cancel()
+        tidying = nil
+        guard openLists.isEmpty else { return }
+        let ends = seenDownloads.filter { !inGroup($0) }.compactMap { key in
+            store.records[key].map { (key: key, leaves: $0.activity.effectiveEnd + Self.downloadStays) }
+        }
+        let gone = ends.filter { $0.leaves <= now }.map(\.key)
+        if !gone.isEmpty { dismiss(gone) }
+        guard let next = ends.map(\.leaves).filter({ $0 > now }).min() else { return }
+        tidying = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(next.timeIntervalSince(now)), tolerance: .seconds(1)) } catch { return }
+            self?.tidyDownloads()
+        }
     }
 
     // Only the copy of Arrive that holds the folder lock watches.
@@ -735,6 +809,8 @@ final class HubModel: ObservableObject {
          soundMonitor: SoundMonitor? = nil,
          nowPlaying: NowPlayingProviding? = nil,
          browserDownloads: BrowserDownloads? = nil,
+         // The app says yes. A test would hear what this Mac really downloads.
+         downloadsAtFirst: Bool = false,
          soundOutput: SoundOutput? = nil,
          agentTracker: AgentTracker? = nil, agentConnection: AgentConnection = AgentConnection(), songGap: Duration = .milliseconds(1500),
          readerRest: Duration = .seconds(30),
@@ -748,7 +824,9 @@ final class HubModel: ObservableObject {
         self.readerRest = readerRest
         self.browserDownloads = browserDownloads ?? BrowserDownloads()
         showShelf = defaults.object(forKey: "showShelf") as? Bool ?? true
-        showBrowserDownloads = defaults.bool(forKey: "showBrowserDownloads")
+        showBrowserDownloads = defaults.object(forKey: "showBrowserDownloads") as? Bool ?? downloadsAtFirst
+        downloadFolders = (defaults.array(forKey: "downloadFolders") ?? []).compactMap { $0 as? String }
+            .filter { $0.hasPrefix("/") }.prefix(Self.mostDownloadFolders).map { URL(fileURLWithPath: $0, isDirectory: true) }
         output = soundOutput
         showNowPlaying = defaults.bool(forKey: "showNowPlaying")
         declinedPlayback = defaults.bool(forKey: "declinedPlayback")
@@ -785,6 +863,7 @@ final class HubModel: ObservableObject {
             if old != self.otherPlayers.playback { self.schedulePublication() }
         }
         shelf.onChange = { [weak self] in self?.schedulePublication() }
+        self.browserDownloads.more = downloadFolders
         self.browserDownloads.chrome = { [weak self] in
             self?.store.records.values.filter { $0.activity.source == DownloadInfo.source }
                 .map { .init(title: $0.activity.title, start: $0.activity.startedAt, total: $0.activity.download?.total,
@@ -1251,6 +1330,7 @@ final class HubModel: ObservableObject {
         syncReader()
         soundMonitor.disable()
         browserDownloads.stop()
+        tidying?.cancel()
         shelf.onChange = nil
         shelf.clear()
         output?.listen(false)

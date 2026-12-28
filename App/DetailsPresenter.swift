@@ -36,7 +36,7 @@ final class DetailsPresenter {
     private var opening = false
     private var pendingSize: Task<Void, Never>?
     private(set) var isVisible = false {
-        didSet { model.agents.usage.setVisible(.details, isVisible) }
+        didSet { model.setListVisible(.details, isVisible) }
     }
     var showingLog: Bool { viewport.log != nil }
 

@@ -19,7 +19,8 @@ extension Activity {
 }
 
 extension DownloadInfo {
-    /// "120 of 256 MB", or "120 MB so far" where nobody knows the whole.
+    /// "120 of 256 MB", "84.8 MB of 8.2 GB", or "120 MB so far" where nobody
+    /// knows the whole.
     var size: String? {
         guard let received else { return nil }
         let known = total.map { max($0, 1) }
@@ -34,7 +35,11 @@ extension DownloadInfo {
                 .grouping(.never).locale(Locale(identifier: "en_US")))
         }
         guard let known else { return "\(number(received)) \(names[unit]) so far" }
-        return "\(number(min(received, known))) of \(number(known)) \(names[unit])"
+        let here = min(received, known), whole = "\(number(known)) \(names[unit])"
+        guard here > 0, Double(here) < one else { return "\(number(here)) of \(whole)" }
+        // "0 of 8.2 GB" would stand still for minutes.
+        while unit > 0, Double(here) < one { one /= 1000; unit -= 1 }
+        return "\(number(here)) \(names[unit]) of \(whole)"
     }
 }
 
@@ -89,6 +94,11 @@ struct JobPresentation: Identifiable, Equatable {
     /// "Open Terminal", or nil where a click shows Arrive's own panel.
     let opens: String?
     let downloadDetail: String?
+    var isDownload = false
+    /// The browser has said what the file is called.
+    var isNamed = true
+    /// Who writes the file, or runs the job.
+    var appBundle: String?
     let speed: String?
     /// How much of a download is here. Not once it is all here.
     let size: String?
@@ -127,11 +137,19 @@ struct JobPresentation: Identifiable, Equatable {
     @MainActor init(_ record: ActivityRecord, model: HubModel) {
         let activity = record.activity
         id = activity.key
-        title = model.title(for: activity)
+        let place = model.place(id)
+        var name = model.title(for: activity)
+        isDownload = activity.isDownload
+        if case .app(let app)? = place { appBundle = app.bundle }
+        if isDownload, name == "Download" {
+            isNamed = false
+            if case .app(let app)? = place { name += " from " + app.name }
+        }
+        title = name
         runNumber = model.runNumber(activity)
         inGroup = model.inGroup(id)
         canReveal = model.canReveal(activity)
-        opens = model.place(id)?.label
+        opens = place?.label
         status = JobStatus(record)
         downloadDetail = status == .running ? activity.downloadDetail : nil
         speed = status == .running && downloadDetail == nil ? model.browserDownloads.speed(id).map {

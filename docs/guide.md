@@ -38,7 +38,7 @@ As of 28 December 2026. "By hand" means used in the installed app, not only in t
 | The sign beside the camera, steps, clicks that open the source, guided setup | On | Not tried. Only tested with made-up apps and data |
 | Allow or Deny for Claude | Off | Not tried |
 | ZCode, OpenCode and [nine more agents](compatibility.md#agents) | Off until you connect them | Not tried. [How each one was tested](compatibility.md#agents) |
-| Downloads from any browser | Off | Not tried. Chrome, Brave and Edge worked in a separate test, Safari and Firefox weren't tested |
+| Downloads from any browser, also in folders you choose | On | In use with Brave, before the row got its new look. Chrome, Brave and Edge worked in a separate test, Safari and Firefox weren't tested |
 | Music, Now Playing, music wave | Off until you allow them | Switched on and in use |
 
 ## Track your work
@@ -48,7 +48,7 @@ The commands below use the folder `dist`. `./Scripts/build-app release` builds A
 If you installed the finished app instead, add `arrivectl` to `~/.local/bin` with this line, and use `~/.local/bin/arrivectl` wherever a command says `./dist/arrivectl`.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/RahulAdyaa/arrive/main/get.sh | bash -s -- --command
+curl -fsSL https://raw.githubusercontent.com/RahulAdyaa/arrive-app/main/get.sh | bash -s -- --command
 ```
 
 ### Terminal commands
@@ -93,9 +93,9 @@ The extension needs no page permissions and skips Incognito. To remove it, run `
 
 ### Downloads from any browser
 
-Turn on **⋯ → Show Downloads From Any Browser**. No extension is needed. Arrive uses the progress that browsers report to macOS, for the Downloads folder only. It shows the progress, the end and a button to reveal the file.
+This is on from the start, and finished downloads leave the list by themselves. **⋯ → Show Downloads From Any Browser** turns it off. No extension is needed. Arrive uses the progress that browsers report to macOS, for the Downloads folder and up to five more that you add under **⋯ → Download Folders**. It shows the progress, the end and a button to reveal the file.
 
-- A file saved in another folder or a subfolder doesn't show.
+- Only files saved directly in one of these folders show. Add a subfolder itself if you save there.
 - With a known size the row says how much has arrived, such as "120 of 256 MB" and 47%. Without one it says "120 MB so far" and shows no percentage.
 - macOS doesn't say which browser it is. When the row appears, Arrive looks once which open app is writing the file, so that a click can open it. If it finds none, a click shows the file in the Finder.
 - If you also use the Chrome extension, you still get one row per file.

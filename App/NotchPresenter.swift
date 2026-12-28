@@ -215,7 +215,8 @@ final class NotchPanelPresenter {
             return
         }
         let working = model.agents.rows.filter { $0.state == .working }
-        if working.count == 1, model.agents.open(working[0].id) { syncWave() } else { openDetails() }
+        // While another waits, nobody knows which of the two was meant.
+        if working.count == 1, model.agents.waiting.isEmpty, model.agents.open(working[0].id) { syncWave() } else { openDetails() }
     }
 
     private func openDetails(logKey: ActivityKey? = nil) {
@@ -422,7 +423,7 @@ final class NotchPanelPresenter {
         resetting = false
         panel.ignoresMouseEvents = true
         content.isOpen = false
-        model?.agents.usage.setVisible(.hover, false)
+        model?.setListVisible(.hover, false)
         openLayout = nil
         content.settled = false
         transitioning = false
@@ -508,7 +509,7 @@ final class NotchPanelPresenter {
         let peek = hover.state == .peek ? model.map { NotchPeek(model: $0, keeping: openLayout) } : nil
         if let peek { openLayout = peek.layout }
         let opening = peek != nil
-        model?.agents.usage.setVisible(.hover, opening)
+        model?.setListVisible(.hover, opening)
         let reduced = reduceMotion()
         if event == nil && host.event == nil && opening == content.isOpen {
             if !opening {

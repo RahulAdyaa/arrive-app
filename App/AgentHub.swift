@@ -486,6 +486,8 @@ final class AgentHub {
               enabled.contains(row.provider), row.canOpen, !waitingOnly || row.state == .waiting,
               jump(row) else { return false }
         tracker.didOpen(row)
+        // Later, when the list or the panel that was clicked is gone.
+        if let event = NotchEvent(lookFor: shown(row)) { DispatchQueue.main.async { [weak self] in self?.onEvent?(event) } }
         return true
     }
 

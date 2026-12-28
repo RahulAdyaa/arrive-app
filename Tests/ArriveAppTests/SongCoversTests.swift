@@ -4,20 +4,18 @@ import Testing
 
 /// Answers each request with whatever "macOS" reports at that moment.
 @MainActor private final class CoverDesk {
-    // GitHub's Macs often wake a timer 40 ms late, so they get more room.
-    private static let speed = ProcessInfo.processInfo.environment["CI"] == nil ? 5.0 : 2
     var covers: SongCovers!
     var picture: NowPlayingPicture?
     var held: [(NowPlayingPicture) -> Void] = []
     var holding = false
     var requests = 0
     var changes = 0
+    /// Only `pass` moves it, so a busy Mac can't wake anything late.
+    private var time = ContinuousClock.now
+    private var sleepers: [(id: UUID, until: ContinuousClock.Instant, wake: CheckedContinuation<Void, any Error>)] = []
 
     init() {
-        // The real waits, five times faster. Any quicker, and a late timer
-        // can land on the wrong side of the 0.2 s between a try and the end
-        // of the old cover's second.
-        covers = SongCovers(speed: Self.speed) { [unowned self] reply in
+        covers = SongCovers(now: { [unowned self] in time }, sleep: { [unowned self] in try await sleep(until: $0) }) { [unowned self] reply in
             requests += 1
             if holding { held.append(reply) }
             else if let picture { reply(picture) }
@@ -25,8 +23,37 @@ import Testing
         covers.onChange = { [unowned self] in changes += 1 }
     }
 
-    /// Lets this much of real time pass.
-    func pass(_ seconds: Double) async throws { try await Task.sleep(for: .seconds(seconds / Self.speed)) }
+    private func sleep(until end: ContinuousClock.Instant) async throws {
+        try Task.checkCancellation()
+        guard end > time else { return }
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { sleepers.append((id, end, $0)) }
+        } onCancel: {
+            Task { @MainActor in self.wake(id, CancellationError()) }
+        }
+    }
+
+    private func wake(_ id: UUID, _ error: (any Error)? = nil) {
+        guard let n = sleepers.firstIndex(where: { $0.id == id }) else { return }
+        let wake = sleepers.remove(at: n).wake
+        if let error { wake.resume(throwing: error) } else { wake.resume() }
+    }
+
+    /// Everything here runs on the main actor, so each task gets its turn.
+    private func settle() async { for _ in 0..<20 { await Task.yield() } }
+
+    /// Lets this much time pass, one wake-up after the other.
+    func pass(_ seconds: Double) async throws {
+        let end = time + .seconds(seconds)
+        await settle()
+        while let next = sleepers.min(by: { $0.until < $1.until }), next.until <= end {
+            time = next.until
+            wake(next.id)
+            await settle()
+        }
+        time = end
+    }
 }
 
 @MainActor struct SongCoversTests {

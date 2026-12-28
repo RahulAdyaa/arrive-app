@@ -123,7 +123,7 @@ struct SetupView: View {
                     .help(PlaybackSetup.disclosure)
                 Divider().padding(.leading, 38)
                 extra("Downloads", "arrow.down", .blue, on: model.showBrowserDownloads, tick: $choices.downloads,
-                      before: "From any browser.", after: "From any browser.")
+                      before: "From any browser.", after: model.downloadFoldersLine)
             } }
             if let issue = model.problem ?? hub.issue {
                 Text(issue).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)

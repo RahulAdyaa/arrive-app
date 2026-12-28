@@ -143,6 +143,9 @@ public struct AgentPacket: Codable, Equatable, Sendable {
               let hook = provider.info.canonical(payload),
               let session = identifier(hook["session_id"]),
               let event = hook["hook_event_name"] as? String else { return nil }
+        // Older versions of Codex report their own reviewer as the chat's next
+        // turn, which never ends. https://github.com/openai/codex/issues/40802
+        if provider == .codex, hook["model"] as? String == "codex-auto-review" { return nil }
         let helper = identifier(hook["agent_id"])
         // Dropping a malformed helper ID must never turn it into a parent turn.
         if let value = hook["agent_id"], !(value is NSNull), helper == nil { return nil }

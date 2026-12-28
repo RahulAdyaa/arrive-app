@@ -1,6 +1,24 @@
 import AppKit
 import ArriveIPC
 
+extension AgentRow {
+    /// The exact conversation, where its app has a link to one.
+    var link: URL? {
+        AgentOpen.threadURL(provider: provider, application: application, session: session, conversation: conversation)
+    }
+
+    /// Set where a click brings only the app forward, with whatever chat was
+    /// open last. Antigravity, ZCode, OpenCode and Cursor have no link to an
+    /// existing chat. "Its app" is one that Arrive doesn't know by name.
+    var opensOnly: String? {
+        guard canOpen, link == nil else { return nil }
+        guard let application else { return "its app" }
+        guard AgentOpen.tabScript(application: application, tty: tty) == nil else { return nil }
+        return provider.info.apps.first { $0.id == application }?.name ??
+            ["com.apple.Terminal": "Terminal", "com.googlecode.iterm2": "iTerm2"][application] ?? "its app"
+    }
+}
+
 /// Opening a row is the only path to these Automation requests. Never open
 /// a URL from a hook, search terminal output, or type into a session.
 @MainActor
@@ -35,9 +53,7 @@ enum AgentOpen {
             return false
         }
         guard let app = candidate, matches(row, app) else { return false }
-        if let thread = threadURL(provider: row.provider, application: row.application, session: row.session,
-                                  conversation: row.conversation),
-           let destination = app.bundleURL {
+        if let thread = row.link, let destination = app.bundleURL {
             // Specify the recipient. Never give the session ID to an unrelated
             // application registered as the default URL scheme handler. This
             // reports success for a link the app ignores. It still comes forward.

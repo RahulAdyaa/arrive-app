@@ -9,7 +9,7 @@ import Testing
 
     @Test(arguments: [
         (120_000_000, 256_000_000, "120 of 256 MB"), (1_240_000_000, 3_400_000_000, "1.2 of 3.4 GB"),
-        (40_000_000, 2_000_000_000, "0 of 2 GB"), (0, 5_500_000, "0 of 5.5 MB"), (320, 500, "320 of 500 bytes"),
+        (40_000_000, 2_000_000_000, "40 MB of 2 GB"), (84_778_375, 8_215_958_974, "84.8 MB of 8.2 GB"), (0, 5_500_000, "0 of 5.5 MB"), (320, 500, "320 of 500 bytes"),
         (12_000, 48_300, "12 of 48 KB"), (999, 500, "500 of 500 bytes")
     ] as [(Int64, Int64, String)]) func aKnownSizeHasOneUnit(received: Int64, total: Int64, text: String) {
         #expect(DownloadInfo(isLarge: false, total: total, received: received).size == text)
@@ -37,6 +37,7 @@ import Testing
         #expect(known.size == "120 of 256 MB")
         #expect(known.trailing(at: start + 30) == "47% · 120 of 256 MB · ~1m left")
         #expect(HoverJobs.subtitle(known, at: start + 30) == "120 of 256 MB · ~1m left")
+        #expect(known.downloadLine(at: start + 30) == "120 of 256 MB · 1 min left" && known.showsBar)
         #expect(HoverJobs.trailing(known, at: start + 30) == "47%")
         #expect(known.spokenLabel(at: start + 30).contains("47%, 120 of 256 MB"))
         let unknown = try row(progress: nil, DownloadInfo(isLarge: true, received: 120_000_000))

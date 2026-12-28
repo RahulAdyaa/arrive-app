@@ -9,7 +9,7 @@ struct AgentNameTests {
                      detail: String = "Working", state: AgentState = .working) -> AgentRow {
         AgentRow(id: "claude:a", provider: provider, session: "a", project: project, title: title,
                  detail: detail, state: state, since: .now - 45, owner: 42,
-                 application: "com.apple.Terminal", tty: nil)
+                 application: "com.apple.Terminal", tty: "/dev/ttys001")
     }
 
     @Test func taskThenFolderThenChat() {

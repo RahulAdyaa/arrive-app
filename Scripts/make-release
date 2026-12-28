@@ -39,10 +39,10 @@ cat > "$out/notes.md" <<TEXT
 Arrive $version needs macOS 14 or later, on Apple silicon or Intel. To install or update it, paste this into Terminal:
 
 \`\`\`sh
-curl -fsSL https://raw.githubusercontent.com/RahulAdyaa/arrive/main/get.sh | bash
+curl -fsSL https://raw.githubusercontent.com/RahulAdyaa/arrive-app/main/get.sh | bash
 \`\`\`
 
-If you download \`Arrive.zip\` in a browser instead, macOS blocks the first start. [What to do](https://github.com/RahulAdyaa/arrive/blob/main/docs/guide.md#if-you-download-the-zip-in-a-browser).
+If you download \`Arrive.zip\` in a browser instead, macOS blocks the first start. [What to do](https://github.com/RahulAdyaa/arrive-app/blob/main/docs/guide.md#if-you-download-the-zip-in-a-browser).
 
 Built from \`$commit\`. SHA-256 of \`Arrive.zip\`: \`$(cut -d' ' -f1 "$out/Arrive.zip.sha256")\`
 TEXT
