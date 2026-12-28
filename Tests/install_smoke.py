@@ -12,6 +12,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 GITHUB = "https://github.com/RahulAdyaa/arrive-app/"
 TOOLS = ["swift", "swiftc", "xcode-select", "xcrun", "git", "python3", "clang", "make", "lipo", "strip"]
+# Answers get.sh's question about the notch. Without the file "screen" there is one.
+NOTCH = 'grep -q auxiliaryTopLeftArea <<<"$4" && {{ cat "{root}/screen" 2>/dev/null || echo notch; exit; }}\n'
 folder = threading.Lock()  # The current folder belongs to the whole process.
 
 # Runs a command with a terminal of its own, where the answers are waiting, and
@@ -88,13 +90,13 @@ class Home:
         # Never sees or touches the real Arrive.
         script(self.bin / "pgrep", f'cut -d" " -f1 "{self.running}"\n')
         script(self.bin / "ps", f'grep "^$2 " "{self.running}" | cut -d" " -f2-\n')
-        script(self.bin / "osascript", f'[ -e "{self.root}/stubborn" ] && grep -q "^.*($(cat "{self.root}/stubborn")).*" <<<"$4" && exit 0; pid="$(sed -E "s/.*Identifier\\(([0-9]+)\\).*/\\1/" <<<"$4")"; kill -9 "$pid"; grep -v "^$pid " "{self.running}" > "{self.running}.new"; mv "{self.running}.new" "{self.running}"\n')
+        script(self.bin / "osascript", NOTCH.format(root=self.root) + f'[ -e "{self.root}/stubborn" ] && grep -q "^.*($(cat "{self.root}/stubborn")).*" <<<"$4" && exit 0; pid="$(sed -E "s/.*Identifier\\(([0-9]+)\\).*/\\1/" <<<"$4")"; kill -9 "$pid"; grep -v "^$pid " "{self.running}" > "{self.running}.new"; mv "{self.running}.new" "{self.running}"\n')
         self.socket = None
         if release:
             for name in ("Arrive.zip", "Arrive.zip.sha256"): shutil.copy(release / name, self.files)
             # The real way to quit, for a process that this test started. The
             # sandbox around the script would block it, so it happens out here.
-            script(self.bin / "osascript", f'printf "%s" "$4" > "{self.root}/ask.new"; mv "{self.root}/ask.new" "{self.root}/ask"; while [ -e "{self.root}/ask" ]; do sleep .1; done\n')
+            script(self.bin / "osascript", NOTCH.format(root=self.root) + f'printf "%s" "$4" > "{self.root}/ask.new"; mv "{self.root}/ask.new" "{self.root}/ask"; while [ -e "{self.root}/ask" ]; do sleep .1; done\n')
             threading.Thread(target=self.quitting, daemon=True).start()
             # Hidden and quiet, with settings of its own.
             script(self.bin / "open", f'"$1/Contents/MacOS/Arrive" -hasLaunched YES -notificationsOn NO -keepAwake NO -notchHidden YES >/dev/null 2>&1 & echo "$! $1/Contents/MacOS/Arrive" >> "{self.running}"\n')
@@ -506,6 +508,37 @@ def old_mac(h):
     return h.get() != 0 and "macOS 14 or later" in h.output
 
 
+def no_notch(h):
+    (h.root / "screen").write_text("none\n")
+    return nothing_changed(h, h.get()) and "open its lid" in h.output and not new_app(h).exists()
+
+
+def build_no_notch(h):
+    (h.root / "screen").write_text("none\n")
+    return h.run() != 0 and "open its lid" in h.output and not new_app(h).exists()
+
+
+def intel(h):
+    script(h.bin / "sysctl", "exit 1\n")
+    return nothing_changed(h, h.get()) and "Intel chip" in h.output and not new_app(h).exists()
+
+
+def closed_lid(h):
+    """Who has Arrive already can update and remove it."""
+    (h.root / "screen").write_text("none\n")
+    return update(h) and h.get("--uninstall") == 0
+
+
+def cannot_say(h):
+    (h.root / "screen").write_text("")
+    return first_time(h)
+
+
+case("one line: a Mac without a notch", no_notch)
+case("install.sh: a Mac without a notch", build_no_notch)
+case("one line: an Intel Mac", intel)
+case("one line: updating with the lid closed", closed_lid)
+case("one line: a Mac that can't say if it has a notch", cannot_say)
 case("one line: first install, with no developer tools", first_time)
 case("one line: run again, it updates", update)
 case("one line: damaged zip", bad_download(damaged, "damaged"))
@@ -552,6 +585,11 @@ def this_mac(files):
     server = GitHub(files)
     curl(root / "curl", server.server_port, root / "log")
     env = {**os.environ, "PATH": f"{root}:/usr/bin:/bin:/usr/sbin:/sbin"}
+    with open(REPO / "get.sh") as source:
+        refused = subprocess.run(["/bin/bash"], stdin=source, env=env, stdout=subprocess.PIPE, text=True, stderr=subprocess.STDOUT)
+    print(refused.stdout)
+    assert refused.returncode and "with a notch" in refused.stdout and not app.exists(), "GitHub's Macs have no notch"
+    env["ARRIVE_ANY_MAC"] = "1"
 
     def get(*arguments):
         with open(REPO / "get.sh") as source:

@@ -1,5 +1,6 @@
 #!/bin/bash
 # Installs Arrive, an app that shows what your Mac is doing in the notch.
+# Only for MacBooks with a notch.
 # https://github.com/RahulAdyaa/arrive-app
 #
 #   curl -fsSL https://raw.githubusercontent.com/RahulAdyaa/arrive-app/main/get.sh | bash
@@ -33,6 +34,19 @@ ask() {
     local answer=
     { printf '%s [y/N] ' "$1" >/dev/tty; read -r answer </dev/tty; } 2>/dev/null || say "$1 Nobody can answer here, so: no."
     [[ "$answer" == [yY]* ]]
+}
+
+# Arrive lives in the notch, so it is only for MacBooks that have one. All of
+# those have an Apple chip. Only a clear no stops: a Mac that can't say goes on.
+# ARRIVE_ANY_MAC=1 is for the tests on GitHub's Macs, which have no screen.
+notch() {
+    [[ "${ARRIVE_ANY_MAC:-}" == 1 ]] && return
+    [[ "$(sysctl -n hw.optional.arm64 2>/dev/null)" == 1 ]] ||
+        stop "Arrive is only for MacBooks with a notch, and those have an Apple chip. This Mac has an Intel chip. Nothing was changed."
+    local found
+    found="$(osascript -l JavaScript -e "ObjC.import('AppKit'); \$.NSScreen.screens.js.some(s => s.auxiliaryTopLeftArea.size.width > 0) ? 'notch' : 'none'" 2>/dev/null)"
+    [[ "$found" != none ]] || stop "Arrive is only for MacBooks with a notch, and this Mac shows none. Nothing was changed.
+If your MacBook has a notch, open its lid and run the same line again."
 }
 
 # What this Mac needs for getting the app. install.sh has its own.
@@ -245,6 +259,8 @@ arrive() {
 
     macos="$(sw_vers -productVersion)"
     (( ${macos%%.*} >= 14 )) || stop "Arrive needs macOS 14 or later. This Mac has $macos."
+    # Someone who has Arrive can also update it with the lid closed.
+    is_arrive "$app" || notch
     ready "$@"
     [[ ! -d "$place" || -w "$place" ]] || stop "You can't write to $place. Leave out --applications."
     if [[ -e "$app" || -L "$app" ]]; then
@@ -287,7 +303,7 @@ arrive() {
         elif [[ -L "$link" && "$(readlink "$link")" != */Contents/MacOS/arrivectl ]]; then say "$link leads elsewhere and stays as it is."
         else ln -sfn "$app/Contents/MacOS/arrivectl" "$link" && say "The arrivectl command is in ~/.local/bin."; fi
     fi
-    say "Done. Arrive is in $place and lives in your notch and menu bar."
+    say "Done. Arrive is in $place and lives in your notch."
 }
 
 # Run, not loaded by install.sh. The braces make a cut-off line an error.

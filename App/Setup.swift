@@ -156,7 +156,7 @@ struct SetupView: View {
     }
 
     private func subtitle(work: Bool, left: Int) -> String {
-        if work { return NotchPlacement.isOnThisMac ? "Choose what your notch shows." : "Choose what Arrive shows. Without a notch, it lives in the menu bar." }
+        if work { return NotchPlacement.isOnThisMac ? "Choose what your notch shows." : "Choose what Arrive shows. It lives in the menu bar until this Mac shows a notch." }
         return left == 0 ? "Start a task in any of your agents and it appears by itself."
             : "Only you can do this. Arrive notices when it’s done."
     }
