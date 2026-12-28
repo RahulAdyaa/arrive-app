@@ -33,7 +33,23 @@ final class AgentHub {
     private(set) var failures: [AgentProvider: String] = [:]
     /// Setup's buttons for the agents' own apps. See AgentSteps.
     var apps = AgentApps.real
-    var connectedAt: [AgentProvider: Date] = [:]
+    /// Kept across a restart: an app that was opened since then knows Arrive.
+    lazy var connectedAt: [AgentProvider: Date] = Dictionary(
+        uniqueKeysWithValues: (defaults.dictionary(forKey: "agentsConnectedAt") as? [String: Date] ?? [:])
+            .compactMap { name, date in AgentProvider(rawValue: name).map { ($0, date) } }) {
+        didSet {
+            defaults.set(Dictionary(uniqueKeysWithValues: connectedAt.map { ($0.rawValue, $1) }), forKey: "agentsConnectedAt")
+        }
+    }
+    /// Asks Codex what the person decided. Set at the start, as the finder is.
+    var codex: CodexTrust?
+    var codexTrusted: Bool?
+    var codexAsked = false
+    var askingCodex = false
+    var codexStamp: String?
+    /// The line about a step that is left was closed. Setup still shows it.
+    private(set) lazy var laterSteps = Set((defaults.stringArray(forKey: "agentStepsLater") ?? [])
+        .compactMap(AgentProvider.init(rawValue:)))
     var reopening: Set<AgentProvider> = []
     /// Asked to quit, but it didn't.
     var stayedOpen: Set<AgentProvider> = []
@@ -212,7 +228,68 @@ final class AgentHub {
         if let places = observed[provider], !places.isEmpty {
             return "Connected · " + places.sorted().joined(separator: ", ")
         }
-        return provider.info.firstEvent
+        if worked.contains(provider) { return "No task seen since Arrive opened." }
+        // Codex has said yes since. Its settings need no more visit.
+        if provider == .codex, codexTrusted == true { return "Waiting for its first task." }
+        return "No task seen yet. " + provider.info.nextStep
+    }
+
+    /// Looks which agents are on this Mac. Set at the start, so that no test
+    /// depends on the Mac it runs on.
+    var finder: (() -> [AgentProvider])?
+    private var found: [AgentProvider] = []
+    private var looked: Date?
+    /// Said no: the line was closed, the tick was off, or it was disconnected.
+    private lazy var declined = Set((defaults.stringArray(forKey: "agentsDeclined") ?? [])
+        .compactMap(AgentProvider.init(rawValue:)))
+    var unconnected: [AgentProvider] { found.filter { !enabled.contains($0) && !declined.contains($0) } }
+
+    /// At most every ten minutes.
+    func findAgents(at now: Date = .now) {
+        guard !stopped, let finder, looked.map({ now.timeIntervalSince($0) >= 600 }) ?? true else { return }
+        looked = now
+        let next = finder()
+        guard next != found else { return }
+        found = next
+        onChange?()
+    }
+
+    func decline(_ providers: [AgentProvider]) {
+        guard !declined.isSuperset(of: providers) else { return }
+        declined.formUnion(providers)
+        defaults.set(declined.map(\.rawValue).sorted(), forKey: "agentsDeclined")
+        onChange?()
+    }
+
+    func leaveStep(_ provider: AgentProvider) { saveLater(laterSteps.union([provider])) }
+
+    private func saveLater(_ providers: Set<AgentProvider>) {
+        guard providers != laterSteps else { return }
+        laterSteps = providers
+        defaults.set(providers.map(\.rawValue).sorted(), forKey: "agentStepsLater")
+        onChange?()
+    }
+
+    /// Every new connection begins with its own steps.
+    private func beginSteps(_ provider: AgentProvider) {
+        connectedAt[provider] = .now
+        saveLater(laterSteps.subtracting([provider]))
+        guard provider == .codex else { return }
+        codexTrusted = nil
+        codexAsked = false
+        codexStamp = nil
+        checkCodex()
+    }
+
+    func declineUnconnected() { decline(unconnected) }
+
+    static func unconnectedLine(_ providers: [AgentProvider]) -> String? {
+        guard let first = providers.first?.displayName else { return nil }
+        switch providers.count {
+        case 1: return first + " isn’t connected"
+        case 2: return "\(first) and \(providers[1].displayName) aren’t connected"
+        default: return "\(first) and \(providers.count - 1) more aren’t connected"
+        }
     }
 
     /// True once this Arrive has received a real event from it.
@@ -247,7 +324,7 @@ final class AgentHub {
                 do {
                     try await Task.detached(priority: .userInitiated) { [connection] in try connection.connect(provider) }.value
                     enabled.insert(provider)
-                    connectedAt[provider] = .now
+                    beginSteps(provider)
                     defaults.set(enabled.map(\.rawValue).sorted(), forKey: "agentProviders")
                 } catch {
                     failures[provider] = Self.explain(error)
@@ -289,16 +366,18 @@ final class AgentHub {
                 }
                 if removing {
                     enabled.remove(provider)
+                    decline([provider])
                     saveUsage(usage.enabled.subtracting([provider]))
                     saveAnswering(answering.subtracting([provider]))
                     observed.removeValue(forKey: provider)
                     connectedAt[provider] = nil
+                    saveLater(laterSteps.subtracting([provider]))
                     stayedOpen.remove(provider)
                     saveWorked(worked.subtracting([provider]))
                     tracker.disconnect(provider)
                 } else {
                     enabled.insert(provider)
-                    connectedAt[provider] = .now
+                    beginSteps(provider)
                     failures[provider] = nil
                 }
                 defaults.set(enabled.map(\.rawValue).sorted(), forKey: "agentProviders")

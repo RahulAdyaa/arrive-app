@@ -38,6 +38,8 @@ import Testing
         open: { [unowned self] place in
             log.append("open " + place.lastPathComponent)
             start(AgentProvider(rawValue: place.deletingPathExtension().lastPathComponent)!, .now)
+        }, openLink: { [unowned self] link, app in
+            log.append("open \(link) in " + app.lastPathComponent)
         }, patience: .milliseconds(300))
     }
 }
@@ -117,6 +119,29 @@ import Testing
         #expect(AgentFinder.found(home: setup.home, programs: [], hasApp: { _ in false }) == [.gemini])
     }
 
+    /// The line in the open notch. One agent needs no list of ticks.
+    @Test func connectInTheNotchTakesOneAgentAndLeavesSeveralToTheWindow() async throws {
+        let setup = try SetupHome()
+        defer { setup.close() }
+        try setup.folder(".claude")
+        let hub = setup.model.agents, settings = setup.home.appendingPathComponent(".claude/settings.json")
+        var windows = 0
+        setup.model.onSetup = { windows += 1 }
+        hub.finder = { [.claude, .zcode] }
+        hub.findAgents()
+        setup.model.connectFound()
+        #expect(windows == 1 && !hub.busy && hub.enabled.isEmpty && !FileManager.default.fileExists(atPath: settings.path))
+        hub.decline([.zcode])
+        setup.model.connectFound()
+        try await setup.settle()
+        #expect(windows == 2 && hub.enabled == [.claude] && hub.unconnected.isEmpty)
+        #expect(FileManager.default.fileExists(atPath: settings.path))
+        // Disconnecting is an answer too.
+        hub.configure(.claude)
+        try await setup.settle()
+        #expect(hub.enabled.isEmpty && hub.unconnected.isEmpty)
+    }
+
     @Test func codexIsFoundWhereverItIsInstalled() {
         let paths = CodexLimits.paths(home: "/Users/a")
         #expect(paths.contains("/Applications/Codex.app/Contents/Resources/codex"))
@@ -173,14 +198,14 @@ import Testing
         first.turnOn(model)
         try await setup.settle()
         try #require(model.showsPlayback && model.showBrowserDownloads)
-        let before = setup.defaults.dictionaryRepresentation().filter { $0.key != "agentProviders" } as NSDictionary
+        let before = setup.defaults.dictionaryRepresentation().filter { !["agentProviders", "agentsConnectedAt"].contains($0.key) } as NSDictionary
         let later = SetupChoices(found: [.claude, .codex], first: false)
         #expect(!later.music && !later.downloads && later.hasWork(model))
         later.turnOn(model)
         try await setup.settle()
         #expect(model.agents.enabled == [.claude, .codex])
         #expect(model.showsPlayback && model.showBrowserDownloads && !later.hasWork(model))
-        #expect(setup.defaults.dictionaryRepresentation().filter { $0.key != "agentProviders" } as NSDictionary == before)
+        #expect(setup.defaults.dictionaryRepresentation().filter { !["agentProviders", "agentsConnectedAt"].contains($0.key) } as NSDictionary == before)
     }
 
     @Test func laterNothingIsTurnedOnUnasked() throws {
@@ -294,7 +319,7 @@ import Testing
         hub.take(hub.step(.cursor), for: .cursor)
         try await finish(hub)
         #expect(setup.fake.log == ["quit cursor.app"])
-        #expect(hub.step(.cursor) == AgentStep(line: "Finish there, then reopen it."))
+        #expect(hub.step(.cursor).line == "Finish there, then reopen it." && hub.step(.cursor).action == nil && hub.step(.cursor).isNeeded)
         // Later the person quits it themselves.
         app.hasQuit = true
         #expect(hub.step(.cursor).action == .open)
@@ -308,7 +333,7 @@ import Testing
         let step = hub.step(.antigravity)
         hub.receive(try AgentPacket(provider: .antigravity, session: "one", event: "UserPromptSubmit"))
         #expect(hub.hasTask(.antigravity))
-        #expect(hub.step(.antigravity) == AgentStep(line: "Finish there, then reopen it."))
+        #expect(hub.step(.antigravity).line == "Finish there, then reopen it." && hub.step(.antigravity).action == nil && hub.step(.antigravity).isNeeded)
         hub.take(step, for: .antigravity)
         #expect(hub.reopening.isEmpty && setup.fake.log.isEmpty)
     }
@@ -333,10 +358,10 @@ import Testing
         #expect(hub.step(.codex).action == nil) // Only the command is here.
         setup.fake.start(.codex)
         let step = hub.step(.codex)
-        #expect(step.action == .open && step.title == "Open Codex" && step.line.contains("Settings → Hooks"))
+        #expect(step.title == "Open Codex Settings" && step.how.contains("Choose Hooks, then User config."))
         hub.take(step, for: .codex)
         for _ in 0..<100 where setup.fake.log.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
-        #expect(setup.fake.log == ["open codex.app"])
+        #expect(setup.fake.log == ["open codex://settings in codex.app"])
         // From here the row says Working, without a button.
         try setup.hear(.codex)
         #expect(hub.hasReported(.codex) && hub.worked.contains(.codex))
@@ -383,6 +408,12 @@ import Testing
             if let first = agents.first {
                 try setup.hear(first)
                 try draw("3-working")
+            }
+            // Every step is done: Codex trusts the hooks, the others were reopened.
+            if agents.contains(.codex) {
+                setup.model.agents.codexTrusted = true
+                for (agent, apps) in setup.fake.open { for app in apps where agent != .codex { app.launched = .now + 1 } }
+                try draw("3-ready")
             }
             // Arrive was opened again, and there is one more agent on the Mac.
             guard agents == [.claude, .codex] else { continue }

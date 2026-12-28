@@ -1,3 +1,4 @@
+import ArriveIPC
 import SwiftUI
 import HubCore
 
@@ -19,6 +20,8 @@ struct NotchPeek: Equatable {
         let footer: Bool
         let usage: Bool
         let help: Bool
+        /// The line for an agent that isn’t connected yet.
+        var connect = false
         var musicOnly: Bool { music != .none && agents == 0 && jobs == 0 && !companion && !help }
     }
 
@@ -65,9 +68,15 @@ struct NotchPeek: Equatable {
     let waitTitle: String?
     let layout: Layout
     let player: SongPlayer?
+    /// "Open Spotify", or nil if nobody knows where the sound comes from.
+    let playerOpens: String?
     let offerPlayback: Bool
     let offerNowPlaying: Bool
     let playbackHelp: [PlaybackHelp]
+    let connect: String?
+    /// The line is about a step that is left with this agent.
+    let stepLeft: AgentProvider?
+    static let connectHeight: CGFloat = 20
     var helpOnly: Bool { layout.help && layout.music == .none && rows.isEmpty && group == nil }
 
     @MainActor init(model: HubModel, keeping previous: Layout? = nil) {
@@ -85,12 +94,19 @@ struct NotchPeek: Equatable {
         let total = model.visible.count + (watch == nil ? 0 : 1)
         // Opened without music, the next song waits for the next hover.
         player = previous?.music == Layout.Music.none ? nil : model.player
+        playerOpens = player.flatMap { model.place($0)?.label }
         let music: Layout.Music = player.map { $0.isSong ? .song : .sound } ?? .none
         let empty = agentRows.isEmpty && group == nil && total == 0 && model.player == nil
         offerPlayback = empty && model.offersPlayback
         offerNowPlaying = empty && model.playbackHelp.isEmpty && model.offersNowPlaying
+        // One question at a time, and it never appears under the pointer.
+        let quiet = previous?.connect == false || offerPlayback || offerNowPlaying || !model.playbackHelp.isEmpty
+        stepLeft = quiet ? nil : model.agents.unfinished
+        let line = quiet ? nil : stepLeft.map { $0.displayName + ": one step left" } ?? AgentHub.unconnectedLine(model.agents.unconnected)
+        connect = line
         if var kept = previous, kept.music != .none {
             if music.rawValue > kept.music.rawValue { kept.music = music }
+            kept.connect = line != nil
             layout = kept
         } else {
             let waits = group != nil || selection.count >= 2
@@ -99,14 +115,14 @@ struct NotchPeek: Equatable {
             let alone = music != .none && agentRows.isEmpty && total == 0 && !waits && !help
             // Permission cards take priority in the empty layout.
             let usage = !readings.isEmpty && !alone && !help && !offerPlayback && !offerNowPlaying
-            let count = min(agentRows.count, readings.isEmpty ? 3 : 2)
+            let count = min(agentRows.count, readings.isEmpty && line == nil ? 3 : 2)
             // Keep room for both Settings buttons without enlarging the notch.
             // Additional jobs stay reachable via the existing “more” row.
-            let jobs = count > 0 ? 0 : min(total, help || usage ? 2 : 3)
+            let jobs = count > 0 ? 0 : min(total, help || usage || line != nil ? 2 : 3)
             layout = Layout(music: music, agents: count, jobs: jobs, more: count == 0 && total > jobs,
                             companion: count == 0 && (music == .none || waits),
                             footer: count > 0 && (total > 0 || agentRows.count > count || waits),
-                            usage: usage, help: help)
+                            usage: usage, help: help, connect: line != nil)
         }
         agents = Array(agentRows.prefix(layout.agents))
         extraAgents = agentRows.count - agents.count
@@ -147,11 +163,12 @@ struct NotchPeek: Equatable {
     static let maximumHeight: CGFloat = 219
     static let top: CGFloat = 4
     var height: CGFloat {
-        if layout.musicOnly { return layout.music == .song ? 140 : 66 }
+        if layout.musicOnly { return (layout.music == .song ? 140 : 66) + connectSpace }
         let parts = [cardHeight, layout.agents == 0 && layout.usage ? Self.usageHeight : 0,
                      layout.help && !helpOnly ? 28 : 0].filter { $0 > 0 }
-        return parts.reduce(stripHeight + Self.inset) { $0 + $1 + Self.top }
+        return parts.reduce(stripHeight + Self.inset + connectSpace) { $0 + $1 + Self.top }
     }
+    var connectSpace: CGFloat { layout.connect ? Self.connectHeight + Self.top : 0 }
     /// The song's two lines, or one for a plain sound, with 7 above.
     var stripHeight: CGFloat { [0, 35, 52][layout.music.rawValue] }
     /// The agents, or the jobs with the wait card.
@@ -181,7 +198,9 @@ struct NotchPeekView: View {
     let onToggleAlerts: () -> Void
     let onViewLog: (ActivityKey) -> Void
     var onReveal: (ActivityKey) -> Void = { _ in }
+    var onOpen: (ActivityKey) -> Void = { _ in }
     var onSong: (SongPlayer, MusicCommand) -> Void = { _, _ in }
+    var onOpenSong: (SongPlayer) -> Void = { _ in }
     var settled = false
     var opened: ContinuousClock.Instant?
     var wave: OpenWave?
@@ -189,6 +208,7 @@ struct NotchPeekView: View {
     var onPlayback: () -> Void = {}
     var onSettings: (PlaybackHelp) -> Void = { _ in }
     var onAgent: (String) -> Void = { _ in }
+    var onConnect: (Bool) -> Void = { _ in }
     @Environment(\.glass) private var glass
     private var card: Color { .white.opacity(glass == nil ? 0.07 : 0.08) }
 
@@ -229,11 +249,11 @@ struct NotchPeekView: View {
             if peek.layout.musicOnly {
                 Group {
                     if let player = peek.player {
-                        SongView(player: player, live: settled, opened: opened, wave: wave) { onSong(player, $0) }
+                        SongView(player: player, live: settled, opened: opened, wave: wave, link: link(player)) { onSong(player, $0) }
                     } else { ended }
                 }
                 .dynamicTypeSize(.large)
-                .frame(width: placement.platformWidth - 24 - 36, height: peek.height - 26, alignment: .top)
+                .frame(width: placement.platformWidth - 24 - 36, height: peek.height - peek.connectSpace - 26, alignment: .top)
                 .padding(.top, 8 - NotchPeek.top)
                 .padding(.bottom, 18 - NotchPeek.inset)
             } else if peek.layout.agents > 0 {
@@ -248,7 +268,7 @@ struct NotchPeekView: View {
             } else {
                 if !peek.helpOnly && peek.cardHeight > 0 {
                     HStack(spacing: NotchPeek.gap) {
-                        HoverJobs(peek: peek, now: snapshotDate, onPress: onPress, onViewLog: onViewLog, onReveal: onReveal)
+                        HoverJobs(peek: peek, now: snapshotDate, onPress: onPress, onViewLog: onViewLog, onReveal: onReveal, onOpen: onOpen)
                             .frame(width: peek.layout.companion ? jobsWidth : available, height: peek.cardHeight)
                             .background(card, in: RoundedRectangle(cornerRadius: 12))
                         if peek.layout.companion {
@@ -271,7 +291,7 @@ struct NotchPeekView: View {
             if peek.layout.music != .none && !peek.layout.musicOnly {
                 Group {
                     if let player = peek.player {
-                        SongStrip(player: player, live: settled, opened: opened, wave: wave) { onSong(player, $0) }
+                        SongStrip(player: player, live: settled, opened: opened, wave: wave, link: link(player)) { onSong(player, $0) }
                     } else { ended }
                 }
                 .dynamicTypeSize(.large)
@@ -279,10 +299,19 @@ struct NotchPeekView: View {
                 .frame(width: available - (peek.layout.agents > 0 ? 14 : 24), height: peek.stripHeight - 7, alignment: .top)
                 .padding(.top, 7 - NotchPeek.top)
             }
+            if peek.layout.connect {
+                Group { if let line = peek.connect { ConnectLine(line: line, button: peek.stepLeft == nil ? "Connect" : "Show", act: onConnect) } else { Color.clear } }
+                    .frame(width: peek.layout.musicOnly ? placement.platformWidth - 24 - 36 : available - 14,
+                           height: NotchPeek.connectHeight)
+            }
         }
         .buttonStyle(.plain)
         .foregroundStyle(glass == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(.white))
         .padding(.bottom, NotchPeek.inset)
+    }
+
+    private func link(_ player: SongPlayer) -> SourceLink? {
+        peek.playerOpens.map { label in SourceLink(label: label) { onOpenSong(player) } }
     }
 
     /// The player quit while its layout is still open.
@@ -296,6 +325,35 @@ struct NotchPeekView: View {
     private var headerLabel: String {
         if peek.layout.agents > 0 { return "Show all \(peek.agents.count + peek.extraAgents) agents, \(peek.waiting) waiting" }
         return (["Arrive"] + peek.counts.map(\.label)).joined(separator: ", ")
+    }
+}
+
+/// One quiet line. Closing it is for good.
+private struct ConnectLine: View {
+    let line: String
+    let button: String
+    let act: (Bool) -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(line).foregroundStyle(.second).minimumScaleFactor(0.85)
+            Button { act(true) } label: {
+                Text(button).fontWeight(.semibold).foregroundStyle(.cyan)
+                    .frame(height: NotchPeek.connectHeight).contentShape(Rectangle())
+            }
+            .fixedSize()
+            .accessibilityHint(line)
+            Spacer(minLength: 0)
+            Button { act(false) } label: {
+                Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)).foregroundStyle(.second)
+                    .frame(width: 24, height: NotchPeek.connectHeight).contentShape(Rectangle())
+            }
+            .accessibilityLabel("Don’t show this again")
+            .help("Don’t show this again")
+        }
+        .font(.system(size: 11, weight: .medium))
+        .lineLimit(1)
+        .buttonStyle(.plain)
     }
 }
 

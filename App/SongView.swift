@@ -9,6 +9,8 @@ struct SongView: View {
     var live = false
     var opened: ContinuousClock.Instant?
     var wave: OpenWave?
+    /// The cover and the title open the player.
+    var link: SourceLink?
     let press: (MusicCommand) -> Void
     @ScaledMetric(relativeTo: .body) private var title: CGFloat = 14
     @ScaledMetric(relativeTo: .body) private var artist: CGFloat = 13
@@ -19,6 +21,7 @@ struct SongView: View {
             SongLabel(player: player, live: live, wave: wave, box: CGSize(width: 64, height: 40), corner: 6, badge: 15,
                       title: title, artist: artist, spacing: 11, leading: 3)
                 .frame(minHeight: 40)
+                .opens(link, radius: 9, reach: CGSize(width: 6, height: 4))
             if player.isSong {
                 SongTimeline(player: player, live: live, opened: opened, text: clock, bar: 10)
                     .frame(minHeight: 14)
@@ -51,6 +54,8 @@ struct SongStrip: View {
     var live = false
     var opened: ContinuousClock.Instant?
     var wave: OpenWave?
+    /// The cover and the title open the player.
+    var link: SourceLink?
     let press: (MusicCommand) -> Void
 
     var body: some View {
@@ -58,6 +63,7 @@ struct SongStrip: View {
             HStack(spacing: 14) {
                 SongLabel(player: player, live: live, wave: wave, box: CGSize(width: 46, height: 28), corner: 4.5, badge: 12,
                           title: 12, artist: 11, spacing: 9)
+                    .opens(link, radius: 7, reach: CGSize(width: 5, height: 3))
                 if player.isSong {
                     HStack(spacing: 7) {
                         ForEach(MusicCommand.row, id: \.self) { command in

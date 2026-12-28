@@ -4,7 +4,7 @@ Arrive can watch Claude Code, Codex, ZCode, OpenCode and [nine more agents](comp
 
 ## Connect and disconnect
 
-Choose **⋯ → Connect Agents…** in Arrive. Connect each source separately. Open at Login is optional. In Codex, open **Settings → Hooks** and approve Arrive. Start a new session if the existing one has already loaded its settings. **Connected** lists only places from which this running receiver has seen a valid event. A generic hook or command-line label means the GUI host could not be identified.
+Choose **⋯ → Connect Agents…** in Arrive. Connect each source separately. Open at Login is optional. In Codex, open **Settings → Hooks → User config** and click **Trust all**, or trust Arrive’s hooks one by one if other hooks are listed there. Start a new session if the existing one has already loaded its settings. **Connected** lists only places from which this running receiver has seen a valid event. A generic hook or command-line label means the GUI host could not be identified.
 
 | Provider | User settings | Additional step |
 | --- | --- | --- |

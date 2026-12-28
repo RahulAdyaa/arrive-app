@@ -54,6 +54,26 @@ import Testing
         #expect(rig.sent.count == count)
     }
 
+    /// Asked once, while the file is still being written. It stays known after
+    /// the download has stopped.
+    @Test func aRowKnowsItsBrowserUntilItIsCleared() async throws {
+        let rig = Rig(), a = Transfer(rig), arc = SourceApp(pid: 7, name: "Arc", bundle: "made.up.arc")
+        var asked: [URL] = []
+        rig.downloads.browser = { asked.append($0); return arc }
+        a.at(100, of: 1000, rig.file("a.zip.crdownload"))
+        rig.pass(2)
+        let key = try #require(rig.sent.last).key
+        #expect(rig.downloads.source(key) == .file(rig.file("a.zip.crdownload")))
+        for _ in 0..<50 where rig.downloads.source(key) != .app(arc) { try await Task.sleep(for: .milliseconds(2)) }
+        rig.pass(1); rig.pass(1)
+        #expect(rig.downloads.source(key) == .app(arc) && asked.count == 1)
+        a.sample.cancelled = true
+        rig.downloads.end(a.report)
+        #expect(rig.sent.last?.state == .cancelled && rig.downloads.source(key) == .app(arc))
+        rig.downloads.forget(key)
+        #expect(rig.downloads.source(key) == nil)
+    }
+
     @Test func allBytesAreEnoughWithoutTheBrowsersMessage() {
         let rig = Rig(), a = Transfer(rig)
         a.at(1000, of: 1000, rig.file("Photos.zip.crdownload"))

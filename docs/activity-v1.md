@@ -41,6 +41,8 @@ All fields in the example are required, including the nullable fields. Numbers a
 
 An ordinary successful command may have `null` progress and ETA throughout. A completed browser download may report progress 1 and action `{"kind":"revealInFinder"}`. Do not invent a percentage from elapsed time.
 
+One optional field belongs to the source `github.actions` only: `run`, an object with `repository` (`owner/name`) and `id` (the run's positive number). Arrive builds the page's address on github.com from it, for a click on the row. A `run` it can't read is ignored and the activity still counts.
+
 ## Lifecycle and delivery
 
 1. Key records by the pair `(source, id)`. Accept the first valid snapshot even if earlier snapshots were missed. A terminal snapshot received first records an outcome without fabricating a running phase.

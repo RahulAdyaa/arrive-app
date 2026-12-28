@@ -29,6 +29,8 @@ struct AgentRow: Equatable, Identifiable, Sendable {
     var canAnswer = false
     /// The detail already says how long ago somebody was asked.
     var saysWhen = false
+    /// From the agent's own list. Arrive never guesses how far one is.
+    var steps: AgentSteps? = nil
     var isActive: Bool { state == .working || state == .waiting || state == .quiet }
     var canOpen: Bool { (applicationPID ?? 0) > 1 || application != nil }
 
@@ -132,6 +134,12 @@ final class AgentTracker {
         }
     }
 
+    private struct Call {
+        let tool: String
+        let command: String?
+        let at: Date
+    }
+
     private final class Session {
         let groupKey: ActivityKey
         let id: String
@@ -151,12 +159,13 @@ final class AgentTracker {
         var retiredTurns: [String] = []
         // Each parent or helper owns its own call IDs. Empty string
         // represents a tool whose name isn't on the wire allowlist.
-        var inFlight: [String: [String: String]] = [:]
+        var inFlight: [String: [String: Call]] = [:]
         var answered: [String] = []
         var lastAnswer: [String: [String: Date]] = [:]
         var work = "Working"
         var helpers: Set<String> = []
         var tasks: [String: Bool] = [:]
+        var list: AgentSteps?
         var waits: [WaitKey: Wait] = [:]
         var ended: AgentState?
         var stoppedAt: Date?
@@ -196,13 +205,13 @@ final class AgentTracker {
             let tool = e.tool ?? ""
             switch e.event {
             case "PreToolUse":
-                if let id = e.request { inFlight[scope, default: [:]][id] = tool }
+                if let id = e.request { inFlight[scope, default: [:]][id] = Call(tool: tool, command: e.command, at: e.at) }
                 if provider == .claude, let wait = waits[WaitKey(e)] {
                     if wait.tool != e.tool { checkParallelTool(wait) }
                     else if wait.repeats(e) { return false }
                 }
             case "PermissionRequest":
-                if provider == .codex, e.request == nil, inFlight[scope]?.values.contains(tool) != true,
+                if provider == .codex, e.request == nil, inFlight[scope]?.values.contains(where: { $0.tool == tool }) != true,
                    let previous = lastAnswer[scope]?[tool], e.at.timeIntervalSince(previous) < 0.3 {
                     return false
                 }
@@ -213,7 +222,7 @@ final class AgentTracker {
                     answered.append(key)
                 }
                 let started = e.request.flatMap { inFlight[scope]?.removeValue(forKey: $0) }
-                let closedTool = started.flatMap { $0.isEmpty ? nil : $0 } ?? tool
+                let closedTool = started.flatMap { $0.tool.isEmpty ? nil : $0.tool } ?? tool
                 lastAnswer[scope, default: [:]][closedTool] = e.at
                 for (pending, wait) in waits where pending.scope == scope {
                     let sameTool = (wait.tool ?? "") == closedTool
@@ -227,7 +236,7 @@ final class AgentTracker {
                         // Calls without a number can't be told apart. The next
                         // result then means that the agent goes on.
                         if inFlight[scope]?.isEmpty != false { waits[pending] = nil }
-                    } else if sameTool, inFlight[scope]?.values.contains(closedTool) != true {
+                    } else if sameTool, inFlight[scope]?.values.contains(where: { $0.tool == closedTool }) != true {
                         waits[pending] = nil
                     }
                 }
@@ -263,6 +272,23 @@ final class AgentTracker {
             }
         }
 
+        var steps: AgentSteps? {
+            let steps = tasks.isEmpty ? list : AgentSteps(done: tasks.values.filter { $0 }.count, total: tasks.count)
+            return steps?.total == 0 ? nil : steps
+        }
+
+        /// It may wait for an approval that the agent doesn't report, or just
+        /// take long. Nobody can tell, so this says only what is known. Any
+        /// later news means that the agent went on, whatever became of it.
+        func unfinished(at now: Date) -> String? {
+            let calls = inFlight.values.flatMap(\.values).filter {
+                AgentTracker.isCommand($0.tool) && now.timeIntervalSince($0.at) >= 60 && last.timeIntervalSince($0.at) < 1
+            }
+            return calls.min { $0.at < $1.at }.map { call in
+                "Command not finished" + (call.command.map { ": " + $0 } ?? "")
+            }
+        }
+
         func row(at now: Date) -> AgentRow {
             let open = waits.values.filter(\.needsAttention)
             let calling = open.filter { !mayBeGone($0, at: now) }
@@ -278,8 +304,8 @@ final class AgentTracker {
             switch state {
             case .waiting: detail = asked ?? wait?.reason ?? "Needs you"
             case .working:
-                var parts = [helpers.isEmpty || ended == nil ? work : "Working"]
-                if !tasks.isEmpty { parts.append("\(tasks.values.filter { $0 }.count) of \(tasks.count) tasks") }
+                var parts = [helpers.isEmpty || ended == nil ? unfinished(at: now) ?? work : "Working"]
+                if let steps { parts.append("\(steps.done) of \(steps.total) steps") }
                 if !helpers.isEmpty { parts.append("\(helpers.count) helper" + (helpers.count == 1 ? "" : "s")) }
                 detail = parts.joined(separator: " · ")
             case .finished: detail = "Finished"
@@ -293,7 +319,8 @@ final class AgentTracker {
                             detail: text, state: state, since: wait?.since ?? start,
                             owner: owner, application: application, tty: tty,
                             elapsed: (stoppedAt ?? (state == .quiet ? last : nil)).map { max(0, $0.timeIntervalSince(start)) }, applicationPID: applicationPID,
-                            conversation: conversation, groupKey: groupKey, saysWhen: asked != nil)
+                            conversation: conversation, groupKey: groupKey, saysWhen: asked != nil,
+                            steps: state == .working || state == .waiting ? steps : nil)
         }
     }
 
@@ -440,8 +467,9 @@ final class AgentTracker {
         if latePrompt { tick(); return }
         if !parent && s.helpers.count < 128 { s.helpers.insert(scope) }
         if let task = e.task, s.tasks.count < 256 || s.tasks[task] != nil {
-            s.tasks[task] = e.completed ?? (e.event == "TaskCompleted")
+            s.tasks[task] = e.removed == true ? nil : e.completed ?? (e.event == "TaskCompleted")
         }
+        if parent, let steps = e.steps { s.list = steps }
         if let reason {
             let key = WaitKey(e)
             if let current = s.waits[key], !isNew, current.repeats(e) {
@@ -449,7 +477,7 @@ final class AgentTracker {
                 if !current.confirmed { s.nextCheck = .distantPast }
             } else {
                 let wait = Wait(e, reason: reason)
-                if e.provider == .codex, parent, s.birth != nil, s.tty != nil, isCommand(e.tool) {
+                if e.provider == .codex, parent, s.birth != nil, s.tty != nil, Self.isCommand(e.tool) {
                     wait.baseline = children(s.owner)
                 }
                 s.waits[key] = wait
@@ -561,12 +589,12 @@ final class AgentTracker {
         publish([])
     }
 
-    private func isCommand(_ tool: String?) -> Bool {
+    private nonisolated static func isCommand(_ tool: String?) -> Bool {
         ["bash", "exec_command", "shell", "shell_command"].contains(tool?.lowercased() ?? "")
     }
 
     private func work(_ tool: String?) -> String {
-        if isCommand(tool) { return "Running a command" }
+        if Self.isCommand(tool) { return "Running a command" }
         switch tool?.lowercased() {
         case "edit", "multiedit", "write", "apply_patch", "notebookedit": return "Editing files"
         case "read", "read_file", "glob", "grep", "list", "list_dir": return "Reading files"
@@ -588,7 +616,7 @@ final class AgentTracker {
             default: return nil
             }
         } else if e.event != "PermissionRequest" { return nil }
-        if isCommand(e.tool) { return "Wants to run a command" }
+        if Self.isCommand(e.tool) { return "Wants to run a command" }
         if e.tool == "AskUserQuestion" || e.tool == "request_user_input" { return "Has a question" }
         return "Needs approval"
     }

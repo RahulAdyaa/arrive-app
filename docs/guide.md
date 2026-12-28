@@ -28,13 +28,14 @@ After that, Arrive opens normally. These steps are from [Apple's page](https://s
 
 ## What is on, and what is tested
 
-As of 27 December 2026. "By hand" means used in the installed app, not only in tests.
+As of 28 December 2026. "By hand" means used in the installed app, not only in tests.
 
 | Feature | At first | By hand |
 | --- | --- | --- |
 | Files on the notch | On | The first version worked. The new animation and Escape haven't been tried |
 | Liquid Glass, headphones' name | On, no switch | The name hasn't been tried with real headphones |
 | Claude and Codex rows | Off until you connect them | One click opens a Claude conversation |
+| The sign beside the camera, steps, clicks that open the source, guided setup | On | Not tried. Only tested with made-up apps and data |
 | Allow or Deny for Claude | Off | Not tried |
 | ZCode, OpenCode and [nine more agents](compatibility.md#agents) | Off until you connect them | Not tried. [How each one was tested](compatibility.md#agents) |
 | Downloads from any browser | Off | Not tried. Chrome, Brave and Edge worked in a separate test, Safari and Firefox weren't tested |
@@ -95,7 +96,8 @@ The extension needs no page permissions and skips Incognito. To remove it, run `
 Turn on **⋯ → Show Downloads From Any Browser**. No extension is needed. Arrive uses the progress that browsers report to macOS, for the Downloads folder only. It shows the progress, the end and a button to reveal the file.
 
 - A file saved in another folder or a subfolder doesn't show.
-- The row says "Browser", because Arrive can't tell which one it is.
+- With a known size the row says how much has arrived, such as "120 of 256 MB" and 47%. Without one it says "120 MB so far" and shows no percentage.
+- macOS doesn't say which browser it is. When the row appears, Arrive looks once which open app is writing the file, so that a click can open it. If it finds none, a click shows the file in the Finder.
 - If you also use the Chrome extension, you still get one row per file.
 - A cancel and a lost connection look the same from outside, so both show as **Stopped**.
 
@@ -121,7 +123,20 @@ Choose **Disable all** in the extension to remove music site access. Run `python
 
 ### Coding agents
 
-Click Arrive and choose **⋯ → Connect Agents…**. The list shows the agents that are on this Mac: Claude, Codex, ZCode, OpenCode, Antigravity, Qwen Code, Qoder, Droid, Gemini CLI, Copilot, Kiro, Kimi Code and Cursor. **Show All Agents** shows the rest. Connect each one separately, then do what its row says, such as reopening the app. For Codex, approve Arrive under **Settings → Hooks**. Start a fresh session. A source shows **Connected** after Arrive sees its first event.
+Click Arrive and choose **⋯ → Connect Agents…**. The list shows the agents that are on this Mac: Claude, Codex, ZCode, OpenCode, Antigravity, Qwen Code, Qoder, Droid, Gemini CLI, Copilot, Kiro, Kimi Code and Cursor. **Show All Agents** shows the rest. **⋯ → Set Up Arrive…** connects all of them with one click.
+
+Then the window shows what is left, one step at a time:
+
+| Agent | What only you can do | How Arrive notices |
+| --- | --- | --- |
+| Codex app | Click **Open Codex Settings**, choose **Hooks**, then **User config**, and click **Trust all**. Codex lists Arrive’s hooks as “Hook 1”, “Hook 2” and so on | Codex says that they are trusted |
+| Codex in a terminal | Start `codex` and choose **Trust all and continue** | The same |
+| ZCode, OpenCode, Antigravity, Cursor | Click **Reopen**, if the app was open while you connected it | The app was started after that |
+| All others | Nothing. The next new session counts, one that is already open doesn’t | Its first event |
+
+A row says **Working** only after a real event has arrived. If you close the window early, the open notch keeps one line, such as "Codex: one step left". **Show** opens the window again and **×** puts the line away. If you install another agent later, the notch offers it once.
+
+If an agent keeps a to-do list, its row says "3 of 7 steps" with a small ring. Arrive counts the entries and never receives their text. Kiro and Antigravity don’t send such a list. A command that hasn’t ended after a minute shows as "Command not finished: npm install". It may be waiting for you, or just take long. Arrive can’t tell.
 
 Hover for the three most relevant sessions. Click Arrive for all of them. If the app that needs you is already in front, you’ll see just the amber mark. **Agent Sounds** and **Show Agent Titles** are independent switches.
 
@@ -174,6 +189,23 @@ The script sends one newline-terminated [v1 snapshot](activity-v1.md) per update
 
 ## The notch
 
+### What a click opens
+
+| On the notch | A click opens |
+| --- | --- |
+| An agent | Its conversation in the Claude and Codex apps, its tab in Terminal and iTerm2, otherwise its app |
+| A command | The terminal it runs in, with its tab in Terminal and iTerm2 |
+| A download | Its browser while it runs, the file in the Finder when it’s done |
+| A GitHub Actions run | Its page on GitHub |
+| A song | The player |
+| A call or another sound | The app that makes it, such as WhatsApp, FaceTime or Zoom. For a browser, the browser and not the tab |
+| A file you keep there | The file in the Finder |
+| A timer, an alarm, the stopwatch | Arrive’s own panel |
+
+This also works for apps that are hidden, in the Dock or on another desktop. Arrive never starts an app that has quit. Then, and where it can’t tell the source, a click shows the panel. Buttons in a row keep their own action. The signs left and right of the camera can be clicked too.
+
+### Timers, alarms and the stopwatch
+
 Open Arrive and choose **Timer** for a 5, 10 or 25 minute preset or a custom duration. Choose **Alarm** for the next occurrence of a local time. When jobs or clocks are listed, these controls move into **+**. You can have up to five timers and alarms. Select a clock in the details panel to include it in **Wait for All**.
 
 Choose **Stopwatch** to start counting up. Pause, resume or reset it in the details panel. Elapsed time includes sleep and time away from Arrive. The stopwatch stays out of wait groups and never rings.
@@ -199,7 +231,7 @@ Turn on **… → Show Music** to see a track from an already open Apple Music o
 
 macOS may request Automation access for each player. If you decline, song updates from the player can still appear without controls. Arrive never opens a player, downloads artwork or saves a listening history. Turning **Show Music** off stops these player updates.
 
-**Show Music Wave** is a separate opt-in under Show Music. The player icon and five bars extend 34 points on either side of the camera while a song plays. They may cover menu bar items, but clicks pass through. Pause to settle the bars into dots for three seconds. Hover over the camera to open the list, and the bars move there.
+**Show Music Wave** is a separate opt-in under Show Music. The player icon and five bars extend 34 points on either side of the camera while a song plays. They may cover menu bar items. A click there opens the player. Pause to settle the bars into dots for three seconds. Hover over the camera to open the list, and the bars move there.
 
 On macOS 14.2 or later, Arrive can request audio access to measure the selected player’s output. It calculates five levels in memory and discards the samples. It never uses the microphone, records audio or sends sound anywhere. The bars stay still without access, on older systems or with Reduce Motion on. In Low Power Mode they move with the music too, but are drawn half as often.
 

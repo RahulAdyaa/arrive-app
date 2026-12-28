@@ -7,15 +7,19 @@ public final class HubServer {
     private let paths: HubPaths
     private let onActivity: (Activity) throws -> Bool
     private let onReveal: ((ActivityKey, Int, Bool) -> Void)?
+    private let onOrigin: ((ActivityKey, JobOrigin) -> Void)?
     private let lock = NSLock()
     private var listener: Listener?
 
     /// Both callbacks run in order on the listener queue. The reveal callback
     /// reports availability separately because disconnects never mutate a job.
+    /// The origin comes once for each job of a connection, before its activity.
     public init(paths: HubPaths, onReveal: ((ActivityKey, Int, Bool) -> Void)? = nil,
+                onOrigin: ((ActivityKey, JobOrigin) -> Void)? = nil,
                 onActivity: @escaping (Activity) throws -> Bool) {
         self.paths = paths
         self.onReveal = onReveal
+        self.onOrigin = onOrigin
         self.onActivity = onActivity
     }
 
@@ -27,7 +31,7 @@ public final class HubServer {
         try lock.withLock {
             guard listener == nil else { return }
             let newListener = try Listener(paths: paths, wallClock: wallClock,
-                                           onReveal: onReveal, onActivity: onActivity)
+                                           onReveal: onReveal, onOrigin: onOrigin, onActivity: onActivity)
             listener = newListener
             newListener.start()
         }
@@ -149,6 +153,7 @@ private final class Listener {
     private let source: DispatchSourceRead
     private let onActivity: (Activity) throws -> Bool
     private let onReveal: ((ActivityKey, Int, Bool) -> Void)?
+    private let onOrigin: ((ActivityKey, JobOrigin) -> Void)?
     private var sessions: [Int32: Session] = [:]
     private var timer: DispatchSourceTimer?
 
@@ -157,9 +162,10 @@ private final class Listener {
     private var routes: [ActivityKey: (fd: Int32, seq: Int, expiresAt: Date)] = [:]
 
     init(paths: HubPaths, wallClock: @escaping () -> Date, onReveal: ((ActivityKey, Int, Bool) -> Void)?,
-         onActivity: @escaping (Activity) throws -> Bool) throws {
+         onOrigin: ((ActivityKey, JobOrigin) -> Void)?, onActivity: @escaping (Activity) throws -> Bool) throws {
         self.wallClock = wallClock
         self.onReveal = onReveal
+        self.onOrigin = onOrigin
         let fd = try LocalSocket.make()
         do {
             endpoint = try Endpoint(paths: paths, fd: fd)
@@ -333,6 +339,7 @@ private final class Listener {
         guard binding.isCurrent(in: endpoint.paths) else { throw HubError.notPaired }
         do {
             let activity = try Wire.decodeActivity(frame, source: binding.source)
+            if let onOrigin, let origin = session.origin, session.introduce(activity.key) { onOrigin(activity.key, origin) }
             let applied = try onActivity(activity)
             // Duplicate terminal frames must never transfer ownership of a
             // click to a different connection, even with the same credential.
@@ -353,6 +360,14 @@ final class Session {
     var frame = Data()
     fileprivate var binding: Binding?
     var lastFrameAt = LocalSocket.now
+    /// Looked up with the first job. The process may be gone at a click.
+    private(set) lazy var origin = LocalSocket.peerPID(Int32(readSource.handle)).flatMap { JobOrigin.of($0) }
+    private var introduced: Set<ActivityKey> = []
+
+    func introduce(_ key: ActivityKey) -> Bool {
+        if introduced.count >= 256 { introduced.removeAll() }
+        return introduced.insert(key).inserted
+    }
 
     // Completed jobs have no heartbeat. Only unexpired actions keep
     // their reverse channel alive in the absence of new snapshots.

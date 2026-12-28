@@ -36,15 +36,39 @@ public struct DownloadInfo: Equatable, Sendable {
     public let endedAt: Date?
     /// The size Chrome expects. It tells this file from another download.
     public let total: Int64?
+    /// What has arrived so far, also when nobody knows the whole size.
+    public let received: Int64?
 
     public init(isLarge: Bool, paused: Bool = false, interrupted: Bool = false, endedAt: Date? = nil,
-                total: Int64? = nil) {
+                total: Int64? = nil, received: Int64? = nil) {
         self.isLarge = isLarge
         self.paused = paused
         self.interrupted = interrupted
         self.endedAt = endedAt.map(Timestamp.normalized)
         self.total = total
+        self.received = received
     }
+}
+
+/// Which run on GitHub a job follows. Arrive makes the address itself, so no
+/// producer can have it open another page.
+public struct ActionsRun: Equatable, Sendable {
+    public static let source = "github.actions"
+    public let repository: String
+    public let id: Int64
+
+    public init?(repository: String, id: Int64) {
+        let parts = repository.split(separator: "/", omittingEmptySubsequences: false)
+        func plain(_ part: Substring, _ extra: String) -> Bool {
+            part.utf8.allSatisfy { (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || extra.utf8.contains($0) }
+        }
+        guard parts.count == 2, (1...39).contains(parts[0].utf8.count), (1...100).contains(parts[1].utf8.count),
+              parts[1] != ".", parts[1] != "..", plain(parts[0], "-"), plain(parts[1], "-_."), id > 0 else { return nil }
+        self.repository = repository
+        self.id = id
+    }
+
+    public var page: URL { URL(string: "https://github.com/\(repository)/actions/runs/\(id)")! }
 }
 
 /// A complete v1 snapshot. All required nullable keys must still be present on the wire.
@@ -60,6 +84,7 @@ public struct Activity: Codable, Equatable, Sendable {
     public let updatedAt: Date
     public let action: ActivityAction?
     public let download: DownloadInfo?
+    public let run: ActionsRun?
 
     public var key: ActivityKey { ActivityKey(source: source, id: id) }
     public var isDownload: Bool { source == DownloadInfo.source || source == DownloadInfo.localSource }
@@ -67,7 +92,7 @@ public struct Activity: Codable, Equatable, Sendable {
     public init(
         source: String, id: String, seq: Int, title: String, state: ActivityState,
         progress: Double? = nil, eta: Date? = nil, startedAt: Date, updatedAt: Date,
-        action: ActivityAction? = nil, download: DownloadInfo? = nil
+        action: ActivityAction? = nil, download: DownloadInfo? = nil, run: ActionsRun? = nil
     ) {
         self.source = source
         self.id = id
@@ -80,6 +105,7 @@ public struct Activity: Codable, Equatable, Sendable {
         self.updatedAt = Timestamp.normalized(updatedAt)
         self.action = action
         self.download = source == DownloadInfo.source || source == DownloadInfo.localSource ? download : nil
+        self.run = source == ActionsRun.source ? run : nil
     }
 
     func validate() throws {
@@ -95,6 +121,7 @@ public struct Activity: Codable, Equatable, Sendable {
               Timestamp.valid(startedAt), Timestamp.valid(updatedAt),
               eta.map(Timestamp.valid) ?? true else { throw WireError.invalidActivity }
         if let total = download?.total, total <= 0 { throw WireError.invalidActivity }
+        if let received = download?.received, received < 0 { throw WireError.invalidActivity }
         if let end = download?.endedAt {
             guard state != .running, Timestamp.valid(end), startedAt <= end, end <= updatedAt
             else { throw WireError.invalidActivity }
@@ -102,12 +129,14 @@ public struct Activity: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case v, type, source, id, seq, title, state, progress, eta, startedAt, updatedAt, action, download
+        case v, type, source, id, seq, title, state, progress, eta, startedAt, updatedAt, action, download, run
     }
 
     private enum DownloadKeys: String, CodingKey {
-        case isLarge, paused, interrupted, endedAt, total
+        case isLarge, paused, interrupted, endedAt, total, received
     }
+
+    private enum RunKeys: String, CodingKey { case repository, id }
 
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -140,10 +169,18 @@ public struct Activity: Codable, Equatable, Sendable {
                 paused: info.decode(Bool.self, forKey: .paused),
                 interrupted: info.decode(Bool.self, forKey: .interrupted),
                 endedAt: info.decodeIfPresent(String.self, forKey: .endedAt).map(Timestamp.parse),
-                total: info.decodeIfPresent(Int64.self, forKey: .total)
+                total: info.decodeIfPresent(Int64.self, forKey: .total),
+                received: info.decodeIfPresent(Int64.self, forKey: .received)
             )
         } else {
             download = nil
+        }
+        // Only an extra. A form Arrive doesn't know must not cost the job.
+        if source == ActionsRun.source, let info = try? values.nestedContainer(keyedBy: RunKeys.self, forKey: .run),
+           let repository = try? info.decode(String.self, forKey: .repository), let number = try? info.decode(Int64.self, forKey: .id) {
+            run = ActionsRun(repository: repository, id: number)
+        } else {
+            run = nil
         }
         try validate()
     }
@@ -170,6 +207,12 @@ public struct Activity: Codable, Equatable, Sendable {
             try info.encode(download.interrupted, forKey: .interrupted)
             try info.encodeIfPresent(download.endedAt.map(Timestamp.format), forKey: .endedAt)
             try info.encodeIfPresent(download.total, forKey: .total)
+            try info.encodeIfPresent(download.received, forKey: .received)
+        }
+        if let run {
+            var info = values.nestedContainer(keyedBy: RunKeys.self, forKey: .run)
+            try info.encode(run.repository, forKey: .repository)
+            try info.encode(run.id, forKey: .id)
         }
     }
 }

@@ -18,13 +18,20 @@ public struct AgentPacket: Codable, Equatable, Sendable {
     public let completed: Bool?
     public let turn: String?
     public let conversation: String?
+    /// From the agent's own list, if it keeps one.
+    public let steps: AgentSteps?
+    /// "npm install", from a short list of names. Nothing else of a command.
+    public let command: String?
+    /// The task is no longer on the list.
+    public let removed: Bool?
 
     public init(provider: AgentProvider, session: String, event: String, at: Date = .now,
                 owner: Int32 = 0, application: String? = nil, tty: String? = nil,
                 project: String? = nil, title: String? = nil, tool: String? = nil,
                 helper: String? = nil, request: String? = nil, reason: String? = nil,
                 task: String? = nil, completed: Bool? = nil, turn: String? = nil,
-                applicationPID: Int32? = nil, conversation: String? = nil) {
+                applicationPID: Int32? = nil, conversation: String? = nil,
+                steps: AgentSteps? = nil, command: String? = nil, removed: Bool? = nil) {
         self.provider = provider
         self.session = session
         self.event = event
@@ -43,6 +50,9 @@ public struct AgentPacket: Codable, Equatable, Sendable {
         self.completed = completed
         self.turn = turn
         self.conversation = conversation
+        self.steps = steps
+        self.command = command
+        self.removed = removed
     }
 
     public static func events(for provider: AgentProvider) -> Set<String> { provider.info.events }
@@ -51,7 +61,7 @@ public struct AgentPacket: Codable, Equatable, Sendable {
         "request_user_input", "AskUserQuestion", "Bash", "shell", "shell_command", "exec_command",
         "write_stdin", "Read", "read_file", "list_dir", "Grep", "Glob", "List", "Write", "Edit", "MultiEdit", "NotebookEdit",
         "apply_patch", "Agent", "Task", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet",
-        "WebSearch", "WebFetch", "web_search", "update_plan", "spawn_agent", "wait_agent", "ExitPlanMode"
+        "WebSearch", "WebFetch", "web_search", "update_plan", "TodoWrite", "spawn_agent", "wait_agent", "ExitPlanMode"
     ]
     private static let reasons: Set<String> = [
         "permission_prompt", "idle_prompt", "auth_success", "elicitation_dialog", "auth_required",
@@ -122,6 +132,8 @@ public struct AgentPacket: Codable, Equatable, Sendable {
               application.map(AgentOrigin.applications.contains) ?? true,
               applicationPID.map({ $0 > 1 && $0 != owner }) ?? true,
               conversation.map({ provider == .claude && application == Self.claudeApp && Self.isConversation($0) }) ?? true,
+              steps?.valid ?? true,
+              command.map({ tool.map(AgentCommand.tools.contains) == true && AgentCommand.valid($0) }) ?? true,
               tty.map(AgentOrigin.isTTY) ?? true else { return false }
         return true
     }
@@ -141,6 +153,9 @@ public struct AgentPacket: Codable, Equatable, Sendable {
         let isTask = event == "PostToolUse" && tool == "TaskUpdate"
         let task = identifier(hook["task_id"]) ?? (isTask ? identifier(input?["taskId"]) : nil)
         let done = event == "TaskCompleted" || (isTask && input?["status"] as? String == "completed")
+        // Counted and named here, so neither the list nor the command goes on.
+        let steps = event == "PostToolUse" && helper == nil ? AgentProgress.steps(hook["tool_name"] as? String, input) : nil
+        let command = event == "PreToolUse" && tool.map(AgentCommand.tools.contains) == true ? AgentCommand.name(input) : nil
         var title: String?
         if helper == nil {
             // A notification's title is about itself, not the session.
@@ -155,7 +170,9 @@ public struct AgentPacket: Codable, Equatable, Sendable {
                           request: identifier(hook["tool_use_id"] ?? hook["call_id"]), reason: reason,
                           task: task, completed: task == nil ? nil : done,
                           turn: identifier(hook["turn_id"] ?? hook["prompt_id"] ?? hook["turnId"]),
-                          applicationPID: origin.applicationPID, conversation: origin.conversation)
+                          applicationPID: origin.applicationPID, conversation: origin.conversation,
+                          steps: steps, command: command,
+                          removed: isTask && task != nil && input?["status"] as? String == "deleted" ? true : nil)
         return packet.valid ? packet : nil
     }
 }

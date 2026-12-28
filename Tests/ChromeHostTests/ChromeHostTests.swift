@@ -42,7 +42,7 @@ struct ChromeHostTests {
         let keys = Set(try Wire.checkFrame(frame).keys)
         #expect(keys == ["v", "type", "source", "id", "seq", "title", "state", "startedAt",
                          "updatedAt", "progress", "eta", "action", "download"])
-        #expect(job.download == DownloadInfo(isLarge: false, total: 500))
+        #expect(job.download == DownloadInfo(isLarge: false, total: 500, received: 320))
     }
 
     @Test func sizeThresholdUsesTotalOrMeasuredBytes() throws {
@@ -50,7 +50,7 @@ struct ChromeHostTests {
         let known = try activity(["totalBytes": 50_000_001])
         let unknown = try activity(["totalBytes": -1, "bytesReceived": 50_000_001])
         #expect(exact.download?.isLarge == false)
-        #expect(exact.download?.total == 50_000_000 && unknown.download?.total == nil)
+        #expect(exact.download?.total == 50_000_000 && unknown.download?.total == nil && unknown.download?.received == 50_000_001)
         #expect(known.download?.isLarge == true)
         #expect(unknown.download?.isLarge == true && unknown.progress == nil && unknown.eta == nil)
     }
@@ -59,8 +59,8 @@ struct ChromeHostTests {
         let name = "Résumé 👩🏽‍💻.pdf"
         let paused = try activity(["fileName": "  " + name + " ", "paused": true])
         let waiting = try activity(["fileName": name, "state": "interrupted", "canResume": true])
-        #expect(paused.download == DownloadInfo(isLarge: false, paused: true, total: 500))
-        #expect(waiting.download == DownloadInfo(isLarge: false, interrupted: true, total: 500))
+        #expect(paused.download == DownloadInfo(isLarge: false, paused: true, total: 500, received: 320))
+        #expect(waiting.download == DownloadInfo(isLarge: false, interrupted: true, total: 500, received: 320))
         for job in [paused, waiting] {
             #expect(job.title == name && job.state == .running && job.eta == nil)
             let data = try JSONEncoder().encode(job)

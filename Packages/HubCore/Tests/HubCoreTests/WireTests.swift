@@ -110,6 +110,25 @@ struct WireTests {
         #expect(try decode(replacing: "null", with: extra).title == "Download")
     }
 
+    @Test func aRunOnGitHubTravelsAsNameAndNumber() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000), run = ActionsRun(repository: "made-up/pro.ject", id: 77)
+        func job(_ source: String) -> Activity {
+            Activity(source: source, id: "9d063a05-368d-4159-9b97-22d213d028ad", seq: 1, title: "Tests", state: .running,
+                     startedAt: now, updatedAt: now, run: run)
+        }
+        let data = try JSONEncoder().encode(job(ActionsRun.source))
+        #expect(try Wire.decodeActivity(data, source: ActionsRun.source).run == run)
+        #expect(run?.page.absoluteString == "https://github.com/made-up/pro.ject/actions/runs/77")
+        #expect(job("cli").run == nil)
+        for (name, id) in [("a", 1), ("a/b/c", 1), ("a/..", 1), ("a/b?x", 1), ("a b/c", 1), ("é/c", 1), ("/c", 1), ("a/b", 0)] {
+            #expect(ActionsRun(repository: name, id: Int64(id)) == nil)
+        }
+        // An unknown form costs the link, never the job.
+        let odd = String(decoding: data, as: UTF8.self).replacingOccurrences(of: "77", with: "\"x\"")
+        let read = try Wire.decodeActivity(Data(odd.utf8), source: ActionsRun.source)
+        #expect(read.run == nil && read.title == "Tests")
+    }
+
     @Test func framing() throws {
         let valid = #"{"v":1,"type":"hello"}"#
         let padded = Data(valid.utf8) + Data(repeating: 32, count: Wire.maxFrameBytes - valid.utf8.count)

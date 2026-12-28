@@ -46,9 +46,13 @@ enum AgentOpen {
             }
             return true
         }
-        guard app.isActive || app.activate() else { return false }
-        guard let bundle = row.application,
-              let script = tabScript(application: bundle, tty: row.tty) else { return true }
+        guard SourceOpen.front(app) else { return false }
+        if let bundle = row.application { selectTab(application: bundle, tty: row.tty) }
+        return true
+    }
+
+    static func selectTab(application: String, tty: String?) {
+        guard let script = tabScript(application: application, tty: tty) else { return }
         // A denied prompt, missing tab or timeout leaves the app in front.
         // Never let a slow terminal block the notch's main animation loop.
         Task.detached(priority: .userInitiated) {
@@ -60,7 +64,6 @@ enum AgentOpen {
             task.standardError = FileHandle.nullDevice
             try? task.run()
         }
-        return true
     }
 
     nonisolated static func threadURL(provider: AgentProvider, application: String?, session: String, conversation: String? = nil) -> URL? {

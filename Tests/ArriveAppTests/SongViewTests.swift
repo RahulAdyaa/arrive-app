@@ -261,14 +261,15 @@ import Testing
     }
 
     private func hover(_ peek: NotchPeek, onPress: @escaping () -> Void = {},
-                       onSong: @escaping (SongPlayer, MusicCommand) -> Void = { _, _ in }) throws -> (NotchHostingView, FloatingPanel) {
+                       onSong: @escaping (SongPlayer, MusicCommand) -> Void = { _, _ in },
+                       onOpenSong: @escaping (SongPlayer) -> Void = { _ in }) throws -> (NotchHostingView, FloatingPanel) {
         let model = HubModel(defaults: try suite())
         let content = NotchButton.Content()
         content.placement = try placement()
         content.summary = Summary(model)
         content.snapshot = peek
         content.isOpen = true
-        let host = NotchHostingView(rootView: NotchButton(content: content, onPress: onPress, onWait: {}, onSong: onSong))
+        let host = NotchHostingView(rootView: NotchButton(content: content, onPress: onPress, onWait: {}, onSong: onSong, onOpenSong: onOpenSong))
         let panel = FloatingPanel(shadow: false)
         panel.setContentSize(try placement().windowFrame.size)
         panel.contentView = host
@@ -361,24 +362,27 @@ import Testing
         #expect(host.rootView.content.isOpen && !window.ignoresMouseEvents)
     }
 
-    @Test func fullViewButtonsWorkAndTheRestOpensThePanel() throws {
+    @Test func fullViewButtonsWorkTheTitleOpensThePlayerAndTheRestThePanel() throws {
         _ = NSApplication.shared
         let model = HubModel(defaults: try suite())
         defer { model.stop() }
         model.setSong(spotify)
-        var opened = 0
+        var opened = 0, players = 0
         var sent = [MusicCommand]()
-        let (host, panel) = try hover(NotchPeek(model: model), onPress: { opened += 1 }, onSong: { sent.append($1) })
+        let (host, panel) = try hover(NotchPeek(model: model), onPress: { opened += 1 }, onSong: { sent.append($1) },
+                                      onOpenSong: { players += 1; #expect($0.song?.source == .spotify) })
         defer { panel.orderOut(nil); panel.contentView = nil }
         let middle = host.bounds.midX
         // Opposite corners of the 44 × 36 around each button, 107 below the camera.
         for x: CGFloat in [-88, 0, 88] {
             for corner: CGFloat in [-1, 1] { try click(panel, x: middle + x + corner * 21, below: 107 + corner * 17) }
         }
-        #expect(sent == [.previous, .previous, .playPause, .playPause, .next, .next] && opened == 0)
-        for (index, y) in [CGFloat(28), 71, 107].enumerated() {
+        #expect(sent == [.previous, .previous, .playPause, .playPause, .next, .next] && opened == 0 && players == 0)
+        try click(panel, x: middle, below: 28)
+        #expect(players == 1 && opened == 0)
+        for (index, y) in [CGFloat(71), 107].enumerated() {
             try click(panel, x: middle + (y == 107 ? 44 : 0), below: y)
-            #expect(opened == index + 1)
+            #expect(opened == index + 1 && players == 1)
         }
         #expect(sent.count == 6 && !panel.isKeyWindow && !panel.canBecomeKey)
     }
@@ -396,17 +400,19 @@ import Testing
         #expect(sent == 0 && opened == 0)
     }
 
-    @Test func aPlainSoundHasNoButtons() throws {
+    @Test(arguments: [true, false])
+    func aPlainSoundHasNoButtonsAndOpensItsAppIfThatIsKnown(known: Bool) throws {
         _ = NSApplication.shared
         let model = HubModel(defaults: try suite())
         defer { model.stop() }
-        model.setSound(brave)
-        var opened = 0
+        model.setSound(known ? brave : SoundApp(key: "web", name: "Web audio", path: "", pid: brave.pid))
+        var opened = 0, apps = 0
         let (host, panel) = try hover(NotchPeek(model: model), onPress: { opened += 1 },
-                                      onSong: { _, _ in Issue.record("There is nothing to press") })
+                                      onSong: { _, _ in Issue.record("There is nothing to press") },
+                                      onOpenSong: { _ in apps += 1 })
         defer { panel.orderOut(nil); panel.contentView = nil }
         for x: CGFloat in [-130, 0, 130] { try click(panel, x: host.bounds.midX + x, below: 28) }
-        #expect(opened == 3)
+        #expect(opened == (known ? 0 : 3) && apps == (known ? 3 : 0))
     }
 
     @Test func stripButtonsStayInTheSamePlaceForEverySong() throws {
@@ -421,18 +427,19 @@ import Testing
             for title in ["Rain", "A Very Long Title That Has to Be Cut Before the Wave and the Buttons at the Right"] {
                 model.setSong(MusicTrack(source: .appleMusic, title: title, artist: "", isPlaying: true, canControl: true))
                 var sent = [MusicCommand]()
-                var opened = 0
+                var opened = 0, players = 0
                 let peek = NotchPeek(model: model)
-                let (host, panel) = try hover(peek, onPress: { opened += 1 }, onSong: { sent.append($1) })
+                let (host, panel) = try hover(peek, onPress: { opened += 1 }, onSong: { sent.append($1) },
+                                              onOpenSong: { _ in players += 1 })
                 defer { panel.orderOut(nil); panel.contentView = nil }
                 let right = host.bounds.midX + 211 - (agents ? 7 : 12)
                 let line = peek.height - 12 - 10 - 7 - 14
                 for x: CGFloat in [84, 49, 14] {
                     for corner: CGFloat in [-1, 1] { try click(panel, x: right - x + corner * 13, below: line + corner * 13) }
                 }
-                #expect(sent == [.previous, .previous, .playPause, .playPause, .next, .next] && opened == 0)
+                #expect(sent == [.previous, .previous, .playPause, .playPause, .next, .next] && opened == 0 && players == 0)
                 try click(panel, x: host.bounds.midX - 100, below: line)
-                #expect(opened == 1 && sent.count == 6)
+                #expect(opened == 0 && players == 1 && sent.count == 6)
             }
         }
     }

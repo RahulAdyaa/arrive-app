@@ -33,6 +33,13 @@ enum LocalSocket {
         guard getpeereid(fd, &uid, &gid) == 0, uid == geteuid() else { throw HubError.wrongPeer }
     }
 
+    static func peerPID(_ fd: Int32) -> pid_t? {
+        var pid: pid_t = 0
+        var size = socklen_t(MemoryLayout<pid_t>.size)
+        guard getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &pid, &size) == 0, pid > 1 else { return nil }
+        return pid
+    }
+
     static func at(_ path: String, perform: (UnsafePointer<sockaddr>, socklen_t) -> Int32) throws -> Int32 {
         var address = sockaddr_un()
         let bytes = path.utf8CString

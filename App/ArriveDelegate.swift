@@ -73,6 +73,8 @@ final class ArriveDelegate: NSObject, NSApplicationDelegate, UNUserNotificationC
                 DispatchQueue.main.async {
                     model?.updateReveal(key, seq: seq, available: available)
                 }
+            }, onOrigin: { [weak model] key, origin in
+                DispatchQueue.main.async { model?.setOrigin(key, SourceApp.of(origin.pid, tty: origin.tty)) }
             }) { [weak model] activity in
                 try DispatchQueue.main.sync {
                     guard let model else { throw HubError.disconnected }
@@ -83,6 +85,10 @@ final class ArriveDelegate: NSObject, NSApplicationDelegate, UNUserNotificationC
             // Only the process holding the profile lock may manage its history.
             model.paths = paths
             model.agents.start(paths)
+            model.agents.finder = { AgentFinder.found() }
+            model.agents.findAgents()
+            model.agents.codex = .real
+            model.agents.checkCodex()
             model.startMusicIfEnabled()
             do { try model.installClocks(ClockEngine(paths: paths)) }
             catch { model.showNotice("Couldn’t restore timers and alarms. Check the Arrive folder.") }

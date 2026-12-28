@@ -45,6 +45,7 @@ struct AgentLine: View {
         if row.canOpen || (compact && row.canAnswer) {
             Button { open(row.id) } label: { line }
                 .buttonStyle(.plain)
+                .highlights(radius: 10)
                 .accessibilityLabel((compact && row.canAnswer ? "Answer " : "Open ") + description)
         } else {
             line.accessibilityElement(children: .ignore).accessibilityLabel(description)
@@ -84,6 +85,7 @@ struct AgentLine: View {
                     .background(AgentBadge.amber, in: Capsule())
                     .fixedSize()
             } else if !waiting {
+                if let steps = row.steps { StepRing(part: Double(steps.done) / Double(max(1, steps.total))) }
                 Text(elapsed).font(.caption.monospacedDigit()).foregroundStyle(.second).fixedSize()
             }
         }
@@ -92,6 +94,23 @@ struct AgentLine: View {
         .padding(.vertical, compact ? 0 : 5)
         .background(waiting ? AgentBadge.amber.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 10))
         .contentShape(Rectangle())
+    }
+}
+
+/// How much of its own list an agent has done. The row says the numbers.
+struct StepRing: View {
+    let part: Double
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(.primary.opacity(0.18), lineWidth: 2)
+            Circle().trim(from: 0, to: min(1, max(0, part)))
+                .stroke(.primary.opacity(0.85), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
+        .frame(width: 11, height: 11)
+        .animation(.easeOut(duration: 0.3), value: part)
+        .accessibilityHidden(true)
     }
 }
 

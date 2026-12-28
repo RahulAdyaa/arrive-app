@@ -18,6 +18,26 @@ extension Activity {
     }
 }
 
+extension DownloadInfo {
+    /// "120 of 256 MB", or "120 MB so far" where nobody knows the whole.
+    var size: String? {
+        guard let received else { return nil }
+        let known = total.map { max($0, 1) }
+        guard known != nil || received > 0 else { return nil }
+        let names = ["bytes", "KB", "MB", "GB", "TB"]
+        var unit = 0, one = 1.0
+        while unit < names.count - 1, Double(known ?? received) >= one * 1000 { one *= 1000; unit += 1 }
+        func number(_ bytes: Int64) -> String {
+            let value = Double(bytes) / one
+            // As the Finder does: KB have no decimals, and long numbers neither.
+            return value.formatted(.number.precision(.fractionLength(0...(unit < 2 || value >= 100 ? 0 : 1)))
+                .grouping(.never).locale(Locale(identifier: "en_US")))
+        }
+        guard let known else { return "\(number(received)) \(names[unit]) so far" }
+        return "\(number(min(received, known))) of \(number(known)) \(names[unit])"
+    }
+}
+
 enum JobStatus: Hashable {
     case running, succeeded, failed, cancelled, lost
     init(_ record: ActivityRecord) {
@@ -66,8 +86,12 @@ struct JobPresentation: Identifiable, Equatable {
     let runNumber: Int?
     let inGroup: Bool
     let canReveal: Bool
+    /// "Open Terminal", or nil where a click shows Arrive's own panel.
+    let opens: String?
     let downloadDetail: String?
     let speed: String?
+    /// How much of a download is here. Not once it is all here.
+    let size: String?
     let status: JobStatus
     let progress: Double?
     let eta: Date?
@@ -86,8 +110,10 @@ struct JobPresentation: Identifiable, Equatable {
         runNumber = nil
         inGroup = false
         canReveal = false
+        opens = nil
         downloadDetail = nil
         speed = nil
+        size = nil
         status = .running
         progress = nil
         eta = nil
@@ -105,11 +131,13 @@ struct JobPresentation: Identifiable, Equatable {
         runNumber = model.runNumber(activity)
         inGroup = model.inGroup(id)
         canReveal = model.canReveal(activity)
+        opens = model.place(id)?.label
         status = JobStatus(record)
         downloadDetail = status == .running ? activity.downloadDetail : nil
         speed = status == .running && downloadDetail == nil ? model.browserDownloads.speed(id).map {
             ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) + "/s"
         } : nil
+        size = status == .succeeded || activity.progress == 1 ? nil : activity.download?.size
         progress = id.isClock ? nil : activity.progress
         missedEnd = model.missedEnd(id)
         stopwatch = nil
@@ -172,6 +200,17 @@ struct JobPresentation: Identifiable, Equatable {
         return duration(now.timeIntervalSince(start))
     }
 
+    /// The end of a row in the panel.
+    func trailing(at now: Date, detailed: Bool = false) -> String {
+        if id.isClock { return value(at: now) }
+        if status == .succeeded, detailed, let end { return duration(end.timeIntervalSince(start)) }
+        if status == .lost { return "Lost" }
+        guard let size else { return downloadDetail ?? value(at: now) }
+        let left = status == .running && downloadDetail == nil && eta.map { $0 > now } == true ? value(at: now) : nil
+        let first = status != .running ? statusLabel : downloadDetail ?? progress.map { "\(Int($0 * 100))%" }
+        return [first, size, left].compactMap { $0 }.joined(separator: " · ")
+    }
+
     private var spokenName: String {
         guard let runNumber else { return title }
         return "\(title), Run \(runNumber)"
@@ -198,6 +237,7 @@ struct JobPresentation: Identifiable, Equatable {
         if let progress, status == .running || status == .lost {
             parts.append("\(Int(progress * 100))%" + (status == .lost ? " last seen" : ""))
         }
+        if let size { parts.append(size) }
         if let eta, eta > now {
             parts.append("~\(duration(eta.timeIntervalSince(now))) left")
         } else if let estimate = estimate(at: now) {
@@ -234,16 +274,26 @@ extension WaitGroup {
 struct Summary: Equatable {
     let status: JobStatus?
     let count: String
-    let label: String
+    private let headline: String
     let fraction: Double?
     let waitingCount: Int
+    /// Agents at work, while none of them needs somebody.
+    let work: WorkSign?
+
+    var label: String {
+        guard let work else { return headline }
+        return headline == Self.nothing ? work.label : headline + ", " + work.label
+    }
+    private static let nothing = "No jobs running"
 
     @MainActor init(_ model: HubModel) {
-        waitingCount = model.agents.waiting.count
+        let agents = model.agents.rows
+        waitingCount = agents.filter { $0.state == .waiting }.count
+        work = WorkSign(agents)
         if waitingCount > 0 {
             status = nil
             count = String(waitingCount)
-            label = waitingCount == 1 ? "1 agent needs you" : "\(waitingCount) agents need you"
+            headline = waitingCount == 1 ? "1 agent needs you" : "\(waitingCount) agents need you"
             fraction = nil
             return
         }
@@ -252,7 +302,7 @@ struct Summary: Equatable {
         let failed = records.filter { $0.activity.state == .failed }.count
         let lost = records.filter(\.isLost).count
         if model.problem != nil {
-            (status, count, label, fraction) = (.failed, "!", "Receiver unavailable", nil)
+            (status, count, headline, fraction) = (.failed, "!", "Receiver unavailable", nil)
         } else if failed > 0 || lost > 0 {
             status = failed > 0 ? .failed : .lost
             count = String(failed > 0 ? failed : lost)
@@ -262,7 +312,7 @@ struct Summary: Equatable {
             if let group = model.store.group {
                 parts.append("\(group.readyCount) of \(group.members.count) ready in group")
             }
-            label = parts.joined(separator: ", ")
+            headline = parts.joined(separator: ", ")
             fraction = nil
         } else if let group = model.store.group, !group.isReady || running.isEmpty {
             let total = group.members.count
@@ -270,17 +320,17 @@ struct Summary: Equatable {
             count = "\(group.readyCount)/\(total)"
             fraction = Double(group.readyCount) / Double(total)
             if group.hasCancellation {
-                label = "\(group.headline), \(group.readyCount) of \(total) ready"
+                headline = "\(group.headline), \(group.readyCount) of \(total) ready"
             } else if group.isReady && total > 2 {
-                label = "All \(total) ready"
+                headline = "All \(total) ready"
             } else {
-                label = group.headline
+                headline = group.headline
             }
         } else if !running.isEmpty {
             status = .running
             count = String(running.count)
             fraction = running.count == 1 ? running.first?.activity.progress : nil
-            label = "\(count) running" + (fraction.map { ", \(Int($0 * 100))%" } ?? "")
+            headline = "\(count) running" + (fraction.map { ", \(Int($0 * 100))%" } ?? "")
         } else if let last = records.max(by: { $0.receivedAt < $1.receivedAt }) {
             // The badge counts only the outcome represented by its icon.
             let outcome = JobStatus(last)
@@ -291,9 +341,9 @@ struct Summary: Equatable {
             fraction = nil
             let primary = "\(count) \(outcome.label.lowercased())"
             let secondary = outcome == .succeeded ? "cancelled" : "ready"
-            label = other == 0 ? primary : "\(primary), \(other) \(secondary)"
+            headline = other == 0 ? primary : "\(primary), \(other) \(secondary)"
         } else {
-            (status, count, label, fraction) = (nil, "", "No jobs running", nil)
+            (status, count, headline, fraction) = (nil, "", Self.nothing, nil)
         }
     }
 }
@@ -364,12 +414,15 @@ struct NotchButton: View {
     var onToggleAlerts: () -> Void = {}
     var onViewLog: (ActivityKey) -> Void = { _ in }
     var onReveal: (ActivityKey) -> Void = { _ in }
+    var onOpen: (ActivityKey) -> Void = { _ in }
     var onSong: (SongPlayer, MusicCommand) -> Void = { _, _ in }
+    var onOpenSong: (SongPlayer) -> Void = { _ in }
     var wave: OpenWave?
     var onNowPlayingOffer: (Bool) -> Void = { _ in }
     var onPlayback: () -> Void = {}
     var onSettings: (PlaybackHelp) -> Void = { _ in }
     var onAgent: (String) -> Void = { _ in }
+    var onConnect: (Bool) -> Void = { _ in }
 
     var body: some View {
         if let summary = content.summary, let placement = content.placement {
@@ -381,10 +434,10 @@ struct NotchButton: View {
                     let shape = placement.opened(for: peek.layout)
                     NotchPeekView(peek: peek, placement: shape, snapshotDate: content.displayDate,
                                   onPress: onPress, onWait: onWait,
-                                  onToggleAlerts: onToggleAlerts, onViewLog: onViewLog, onReveal: onReveal,
-                                  onSong: onSong, settled: content.settled, opened: content.opened, wave: wave,
+                                  onToggleAlerts: onToggleAlerts, onViewLog: onViewLog, onReveal: onReveal, onOpen: onOpen,
+                                  onSong: onSong, onOpenSong: onOpenSong, settled: content.settled, opened: content.opened, wave: wave,
                                   onNowPlayingOffer: onNowPlayingOffer, onPlayback: onPlayback,
-                                  onSettings: onSettings, onAgent: onAgent)
+                                  onSettings: onSettings, onAgent: onAgent, onConnect: onConnect)
                         .frame(width: shape.platformWidth, height: placement.frame.height + peek.height)
                         .offset(x: placement.frame.midX - placement.windowFrame.midX)
                         .environment(\.glass, content.look)

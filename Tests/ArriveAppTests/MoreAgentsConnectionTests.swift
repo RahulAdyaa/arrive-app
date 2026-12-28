@@ -1,7 +1,7 @@
-import ArriveIPC
 import Foundation
 import Testing
 @testable import Arrive
+@testable import ArriveIPC
 
 final class MoreAgentsConnectionTests {
     private let home = URL(fileURLWithPath: "/private/tmp/" + UUID().uuidString)
@@ -150,6 +150,34 @@ final class MoreAgentsConnectionTests {
         process.waitUntilExit()
         #expect(process.terminationStatus == 0)
         #expect(Date().timeIntervalSince(start) < 2.5)
+    }
+
+    @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: "/opt/homebrew/bin/node")))
+    func openCodesListIsReportedWithoutItsText() throws {
+        let command = home.appendingPathComponent("Library/Application Support/Arrive/arrivectl")
+        try write("#!/bin/sh\ncat >> \"$HOME/list\"\n", to: command)
+        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: command.path)
+        try write(OpenCodePlugin.source, to: home.appendingPathComponent("arrive.mjs"))
+        let script = home.appendingPathComponent("list.mjs")
+        try write(#"""
+        import plugin from "./arrive.mjs"
+        const client = { session: { get: async ({ path }) => ({ data: { id: path.id, directory: "/made/up" } }) } }
+        const hooks = await plugin.server({ client })
+        const todos = [{ content: "private", status: "completed", priority: "high" }, { content: "private", status: "pending", priority: "low" }]
+        await hooks.event({ event: { type: "todo.updated", properties: { sessionID: "s1", todos } } })
+        await new Promise((done) => setTimeout(done, 500))
+        process.exit(0)
+        """#, to: script)
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/opt/homebrew/bin/node")
+        process.arguments = [script.path]
+        process.environment = ["HOME": home.path, "PATH": "/usr/bin:/bin"]
+        try process.run()
+        process.waitUntilExit()
+        let got = try Data(contentsOf: home.appendingPathComponent("list"))
+        #expect(!String(decoding: got, as: UTF8.self).contains("private"))
+        let packet = try #require(AgentPacket.extract(got, provider: .opencode, origin: AgentOrigin()))
+        #expect(packet.steps == AgentSteps(done: 1, total: 2) && packet.session == "s1")
     }
 
     /// "opencode run" stops its whole process group right after the answer.

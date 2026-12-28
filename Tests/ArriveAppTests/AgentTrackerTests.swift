@@ -37,10 +37,12 @@ struct AgentTrackerTests {
 
     private func send(_ event: String, _ provider: AgentProvider = .codex, session: String = "main",
                       owner: Int32 = 44, tool: String? = nil, helper: String? = nil, request: String? = nil,
-                      reason: String? = nil, task: String? = nil, turn: String? = nil, tty: String? = nil) {
+                      reason: String? = nil, task: String? = nil, turn: String? = nil, tty: String? = nil,
+                      steps: AgentSteps? = nil, command: String? = nil, removed: Bool? = nil) {
         tracker.receive(.init(provider: provider, session: session, event: event, at: input.time, owner: owner,
                               tty: tty, project: "Example", title: event == "UserPromptSubmit" ? (helper ?? "Fix it") : nil,
-                              tool: tool, helper: helper, request: request, reason: reason, task: task, turn: turn))
+                              tool: tool, helper: helper, request: request, reason: reason, task: task, turn: turn,
+                              steps: steps, command: command, removed: removed))
     }
 
     private func listing(_ status: String, session: String = "main", reason: String = "input needed") throws {
@@ -212,13 +214,79 @@ struct AgentTrackerTests {
         send("TaskCreated", .claude, task: "b")
         send("TaskCompleted", .claude, task: "a")
         send("PreToolUse", .claude, tool: "Edit")
-        #expect(tracker.rows.first?.detail == "Editing files · 1 of 2 tasks")
+        #expect(tracker.rows.first?.detail == "Editing files · 1 of 2 steps")
         input.identity = 2
         advance(1)
         #expect(tracker.rows.first?.state == .stopped)
         #expect(input.requests.count == 1)
         advance(60)
         #expect(tracker.rows.isEmpty)
+    }
+
+    @Test func theAgentsOwnListGivesItsStepsAndNothingIsGuessed() {
+        send("UserPromptSubmit")
+        #expect(tracker.rows.first?.steps == nil)
+        send("PostToolUse", steps: .init(done: 3, total: 7))
+        #expect(tracker.rows.first?.steps == .init(done: 3, total: 7))
+        #expect(tracker.rows.first?.detail == "Working · 3 of 7 steps")
+        send("PreToolUse", tool: "Edit", request: "a")
+        #expect(tracker.rows.first?.detail == "Editing files · 3 of 7 steps")
+        // A helper has a list of its own.
+        send("PostToolUse", helper: "h", steps: .init(done: 1, total: 2))
+        #expect(tracker.rows.first?.steps == .init(done: 3, total: 7))
+        // Emptied by the agent.
+        send("PostToolUse", steps: .init(done: 0, total: 0))
+        #expect(tracker.rows.first?.steps == nil && tracker.rows.first?.detail.contains("steps") == false)
+        send("PostToolUse", steps: .init(done: 7, total: 7))
+        send("Stop")
+        // A new prompt is new work.
+        send("UserPromptSubmit")
+        #expect(tracker.rows.first?.steps == nil)
+    }
+
+    @Test func aDeletedTaskNoLongerCounts() {
+        send("UserPromptSubmit", .claude)
+        for id in ["a", "b", "c"] { send("TaskCreated", .claude, task: id) }
+        send("TaskCompleted", .claude, task: "a")
+        #expect(tracker.rows.first?.steps == .init(done: 1, total: 3))
+        send("PostToolUse", .claude, task: "c", removed: true)
+        #expect(tracker.rows.first?.steps == .init(done: 1, total: 2))
+    }
+
+    @Test func aCommandThatDoesNotEndIsNamedAfterAMinuteAndNeverCalledAnApproval() {
+        send("UserPromptSubmit")
+        send("PreToolUse", tool: "Bash", request: "a", command: "npm install")
+        advance(59)
+        #expect(tracker.rows.first?.detail == "Running a command")
+        advance(1)
+        #expect(tracker.rows.first?.detail == "Command not finished: npm install")
+        #expect(tracker.rows.first?.state == .working && input.alerts.isEmpty)
+        send("PostToolUse", tool: "Bash", request: "a")
+        #expect(tracker.rows.first?.detail == "Working")
+        // Without a known name.
+        send("PreToolUse", tool: "Bash", request: "b")
+        advance(61)
+        #expect(tracker.rows.first?.detail == "Command not finished")
+    }
+
+    @Test func onlyACommandThatIsStillTheLastNewsCountsAsUnfinished() {
+        send("UserPromptSubmit")
+        send("PreToolUse", tool: "Bash", request: "a", command: "npm install")
+        advance(5)
+        // Refused without a word from the agent, which went on with this.
+        send("PreToolUse", tool: "Read", request: "b")
+        send("PostToolUse", tool: "Read", request: "b")
+        advance(70)
+        #expect(tracker.rows.first?.detail == "Working")
+        // Other tools may take long too, but they are no command.
+        send("PreToolUse", tool: "WebFetch", request: "c")
+        advance(70)
+        #expect(tracker.rows.first?.detail == "Searching the web")
+        // An approval that the agent does report stays what it is.
+        send("PreToolUse", tool: "Bash", request: "d", command: "git push")
+        send("PermissionRequest", tool: "Bash", request: "d")
+        advance(70)
+        #expect(tracker.rows.first?.state == .waiting && tracker.rows.first?.detail.contains("not finished") == false)
     }
 
     @Test func claudeConfirmationIsSessionSpecificAndStaleRepliesAreDiscarded() throws {

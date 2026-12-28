@@ -63,6 +63,29 @@ final class BrowserDownloads {
     /// Somebody waits for this row, so it has to stay until its real end.
     var isAwaited: (ActivityKey) -> Bool = { _ in false }
 
+    /// Which app writes a file. Asked once for each row, while it still has the
+    /// file open.
+    var browser: (URL) async -> SourceApp? = { await FileHolder.browser(of: $0) }
+    var onBrowser: (() -> Void)?
+    private var browsers = [ActivityKey: SourceApp]()
+    private var places = [ActivityKey: URL]()
+
+    /// The browser. Or the unfinished file, if nobody knows the browser.
+    func source(_ key: ActivityKey) -> SourcePlace? {
+        browsers[key].map(SourcePlace.app) ?? places[key].map(SourcePlace.file)
+    }
+
+    private func findBrowser(_ item: Item) {
+        guard let file = item.last.file, places[item.key] == nil else { return }
+        let key = item.key
+        places[key] = file
+        Task { [weak self, browser] in
+            guard let app = await browser(file), let self, self.places[key] != nil else { return }
+            self.browsers[key] = app
+            self.onBrowser?()
+        }
+    }
+
     /// Looked up on first use, so nothing touches it while this is off.
     private(set) lazy var folder = Self.real(place ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0])
     private let place: URL?
@@ -77,7 +100,11 @@ final class BrowserDownloads {
 
     var isWatching: Bool { !items.isEmpty }
     func file(_ key: ActivityKey) -> URL? { files[key] }
-    func forget(_ key: ActivityKey) { files[key] = nil }
+    func forget(_ key: ActivityKey) {
+        files[key] = nil
+        browsers[key] = nil
+        places[key] = nil
+    }
     func speed(_ key: ActivityKey) -> Int? { items.first { $0.key == key }?.last.speed }
 
     init(folder: URL? = nil, now: @escaping () -> Date = { .now }, size: @escaping (URL) -> Int64? = BrowserDownloads.size) {
@@ -254,6 +281,7 @@ final class BrowserDownloads {
         send(item, .cancelled)
         item.shown = false
         onWithdraw?(item.key)
+        forget(item.key)
         // A cleared row never returns. If this was a wrong guess, a new one can.
         item.id = UUID().uuidString.lowercased()
         item.seq = 0
@@ -263,6 +291,7 @@ final class BrowserDownloads {
         let time = now()
         item.seq += 1
         item.shown = true
+        if state == .running { findBrowser(item) }
         let sample = item.last
         let part = sample.total.map { min(1, max(0, Double(sample.done) / Double($0))) }
         let left = sample.eta.flatMap { state == .running && $0 > 0 && $0 < 604_800 ? time.addingTimeInterval($0) : nil }
@@ -270,7 +299,8 @@ final class BrowserDownloads {
         onActivity?(Activity(source: DownloadInfo.localSource, id: item.id, seq: item.seq, title: item.name ?? "Download",
                              state: state, progress: state == .succeeded ? 1 : part, eta: left, startedAt: item.start,
                              updatedAt: time, action: state == .succeeded && files[item.key] != nil ? ActivityAction(kind: "revealInFinder") : nil,
-                             download: DownloadInfo(isLarge: max(sample.done, sample.total ?? 0) > 50_000_000, endedAt: end)))
+                             download: DownloadInfo(isLarge: max(sample.done, sample.total ?? 0) > 50_000_000, endedAt: end,
+                                                    total: sample.total.flatMap { $0 > 0 ? $0 : nil }, received: max(0, sample.done))))
     }
 
     /// macOS compares real paths. Foundation's own cleanup would turn

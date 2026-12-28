@@ -44,6 +44,8 @@ enum AgentPayload {
         if agent == "main" { return result }
         // A helper counts its own turns.
         result["turn_id"] = nil
+        // It also has a list of its own.
+        if let tool = hook["tool_name"] as? String, AgentProgress.lists.contains(tool) { result["tool_input"] = nil }
         return helperEvents.contains(hook["hook_event_name"] as? String ?? "") ? result : nil
     }
 

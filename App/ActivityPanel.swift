@@ -338,7 +338,10 @@ struct ActivityPanel: View {
 
     @ViewBuilder private var player: some View {
         if let player = model.player {
-            SongView(player: player, reach: 94, live: playbackEnabled, wave: model.openWave) { command in
+            let link = model.place(player).map { place in
+                SourceLink(label: place.label) { if playbackEnabled, model.open(player) { close() } }
+            }
+            SongView(player: player, reach: 94, live: playbackEnabled, wave: model.openWave, link: link) { command in
                 guard playbackEnabled else { return }
                 model.press(command, on: player)
             }
@@ -368,7 +371,7 @@ struct ActivityPanel: View {
     private func jobRows(_ records: ArraySlice<ActivityRecord>, selectable: Bool,
                          followedByStopwatch: Bool = false) -> some View {
         ForEach(records, id: \.activity.key) { record in
-            JobRow(model: model, record: record, selectable: selectable, snapshotDate: snapshotDate)
+            JobRow(model: model, record: record, selectable: selectable, snapshotDate: snapshotDate, close: close)
                 .frame(minHeight: rowHeight)
                 .overlay(alignment: .bottom) {
                     if followedByStopwatch || record.activity.key != records.last?.activity.key {
@@ -535,6 +538,7 @@ private struct JobRow: View {
     let record: ActivityRecord
     let selectable: Bool
     let snapshotDate: Date?
+    let close: () -> Void
     @State private var preview: String?
     private var job: Activity { record.activity }
     private var status: JobStatus { JobStatus(record) }
@@ -543,6 +547,12 @@ private struct JobRow: View {
         HStack(spacing: 8) {
             let row = JobPresentation(record, model: model)
             FlightRow(row: row, detailed: true, snapshotDate: snapshotDate)
+                .frame(maxHeight: .infinity)
+                .opens(row.opens.map { label in
+                    SourceLink(label: label) {
+                        if model.open(job.key) { close() } else { model.showNotice("That isn’t open any more.") }
+                    }
+                }, reach: CGSize(width: 5, height: -3))
             if row.inGroup, let group = model.store.group,
                !group.agentStates.isEmpty || group.members.count != model.visible.count {
                 Image(systemName: "link").font(.footnote).foregroundStyle(.second)

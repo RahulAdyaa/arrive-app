@@ -47,7 +47,7 @@ struct ShelfView: View {
 }
 
 /// SwiftUI's own dragging lets the Finder move a file away. This one offers a
-/// copy or a link only. A double click shows the file in the Finder.
+/// copy or a link only. A click shows the file in the Finder.
 struct FileDrag: NSViewRepresentable {
     let label: String
     let urls: () -> [URL]
@@ -59,20 +59,25 @@ struct FileDrag: NSViewRepresentable {
         view.setAccessibilityRole(.button)
         view.setAccessibilityLabel(label)
         view.setAccessibilityHelp("Drag to another app, or press to show in Finder")
-        view.toolTip = "Drag to another app. Double-click to show in Finder."
+        view.toolTip = "Drag to another app. Click to show in Finder."
     }
 
     final class Source: NSView, NSDraggingSource {
         var urls: () -> [URL] = { [] }
+        var show: ([URL]) -> Void = { NSWorkspace.shared.activateFileViewerSelecting($0) }
         private var start: NSEvent?
 
         override var mouseDownCanMoveWindow: Bool { false }
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
         override func accessibilityPerformPress() -> Bool { reveal() }
 
-        override func mouseDown(with event: NSEvent) {
-            start = event
-            if event.clickCount == 2 { start = nil; _ = reveal() }
+        override func mouseDown(with event: NSEvent) { start = event.clickCount == 1 ? event : nil }
+
+        /// Only a press that never became a drag.
+        override func mouseUp(with event: NSEvent) {
+            guard start != nil else { return }
+            start = nil
+            _ = reveal()
         }
 
         override func mouseDragged(with event: NSEvent) {
@@ -96,7 +101,7 @@ struct FileDrag: NSViewRepresentable {
         @discardableResult private func reveal() -> Bool {
             let files = urls()
             guard !files.isEmpty else { return false }
-            NSWorkspace.shared.activateFileViewerSelecting(files)
+            show(files)
             return true
         }
 

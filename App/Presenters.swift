@@ -194,9 +194,53 @@ final class MenuBarPresenter: NSObject {
         }
         let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Arrive")
         image?.isTemplate = true
-        item.button?.image = image
-        item.button?.title = compact ? "" : summary.count
+        // Without a notch, the agents at work show here.
+        if !compact, let work = summary.work, let image, let font = item.button?.font {
+            item.button?.image = Self.image(image, summary.count, font, work)
+            item.button?.title = ""
+        } else {
+            item.button?.image = image
+            item.button?.title = compact ? "" : summary.count
+        }
         item.button?.toolTip = "Arrive · \(summary.label)"
         item.button?.setAccessibilityValue(summary.label)
+    }
+
+    /// Arrive's icon, the number of jobs and the agent's badge in one image,
+    /// because the button takes only one. The menu bar chooses the colour.
+    private static func image(_ symbol: NSImage, _ count: String, _ font: NSFont, _ work: WorkSign) -> NSImage {
+        let text = count as NSString, style = [NSAttributedString.Key.font: font]
+        let words = count.isEmpty ? .zero : text.size(withAttributes: style)
+        let side: CGFloat = 14, height: CGFloat = 18
+        let start = symbol.size.width + 4, chip = start + (count.isEmpty ? 1 : ceil(words.width) + 5)
+        let image = NSImage(size: CGSize(width: chip + side, height: height), flipped: false) { _ in
+            symbol.draw(in: CGRect(x: 0, y: (height - symbol.size.height) / 2, width: symbol.size.width, height: symbol.size.height))
+            if !count.isEmpty { text.draw(at: CGPoint(x: start, y: (height - words.height) / 2), withAttributes: style) }
+            let box = CGRect(x: chip, y: (height - side) / 2, width: side, height: side)
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: box, xRadius: side / 4, yRadius: side / 4).fill()
+            // The letters are cut out of the badge.
+            guard let context = NSGraphicsContext.current else { return false }
+            context.compositingOperation = .destinationOut
+            if work.number == nil, case .symbol(let name)? = work.provider?.info.badge.mark {
+                let mark = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+                    .withSymbolConfiguration(.init(pointSize: side * 0.58, weight: .bold))
+                if let mark {
+                    mark.draw(in: CGRect(x: box.midX - mark.size.width / 2, y: box.midY - mark.size.height / 2,
+                                         width: mark.size.width, height: mark.size.height),
+                              from: .zero, operation: .destinationOut, fraction: 1)
+                }
+            } else {
+                var letters = work.number ?? ""
+                if work.number == nil, case .letters(let own)? = work.provider?.info.badge.mark { letters = own }
+                let style = [NSAttributedString.Key.font: NSFont.systemFont(ofSize: side * (letters.count == 1 ? 0.72 : 0.58), weight: .heavy)]
+                let size = (letters as NSString).size(withAttributes: style)
+                (letters as NSString).draw(at: CGPoint(x: box.midX - size.width / 2, y: box.midY - size.height / 2), withAttributes: style)
+            }
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = "Arrive"
+        return image
     }
 }
