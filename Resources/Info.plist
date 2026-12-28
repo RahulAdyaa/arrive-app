@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key><string>local.rahuladyaa.Arrive</string>
+    <key>CFBundleName</key><string>Arrive</string>
+    <key>CFBundleDisplayName</key><string>Arrive</string>
+    <key>CFBundleExecutable</key><string>Arrive</string>
+    <key>CFBundleIconFile</key><string>Arrive</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>0.1.0</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>LSUIElement</key><true/>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSAudioCaptureUsageDescription</key>
+    <string>Arrive measures loudness for the music wave and, if you enable Show Any Sound, for apps including calls and videos. It never records or saves sound.</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>Arrive shows the current song and lets you play, pause and skip. When you open an agent, Arrive can select its terminal tab.</string>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
+</dict>
+</plist>

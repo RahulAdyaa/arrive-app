@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "Arrive Downloads",
+  "version": "0.4.0",
+  "description": "Track Chrome downloads in Arrive on macOS. Optionally control YouTube and YouTube Music from the notch.",
+  "minimum_chrome_version": "105",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0xP15K46Sj9lZ2YEmeS601hk0d3AYF7OVKo8ZKudptPnNnbvSjV4FbOJ3Re4rt8uGkisLs1BXSr78nPjBB3IpFwLiPJRAmevrHkxiE111/Xhbga1sY3mUXzlYQXG0KN1REgUSsEVDlBxXLwpk6E7sKwzZGrl41U5ELCai761HOxb10Ly/9p14JJqdXjZ9A10nZbcXGkFm4XYhkey58G4NlqabJVOlWt4TnyKPhwTuDwFgyqX2A+gYBNZpvkdCOE/X1AsLzhhBtkpPPnJRZQSiT5uZ0e2APey0ac6jJlplm4oHFz1Al02Gpz6ndeRSJmYEkhS4r9Axd+Y7aF8Yba9qQIDAQAB",
+  "permissions": [
+    "downloads",
+    "nativeMessaging"
+  ],
+  "optional_permissions": ["scripting"],
+  "optional_host_permissions": [
+    "https://www.youtube.com/*",
+    "https://music.youtube.com/*"
+  ],
+  "action": { "default_title": "Arrive settings" },
+  "options_page": "music.html",
+  "incognito": "not_allowed",
+  "background": {
+    "service_worker": "worker.js",
+    "type": "module"
+  }
+}
