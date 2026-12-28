@@ -125,9 +125,10 @@ import Testing
         model.leftPrivacySettings { retries += 1 }
         #expect(retries == 1)
         #expect(urls.map(\.scheme) == ["x-apple.systempreferences", "x-apple.systempreferences"])
-        #expect(urls.first?.query == "Privacy_Automation")
-        if #available(macOS 26, *) { #expect(urls.last?.query == "Privacy_AudioCapture") }
-        else { #expect(urls.last?.query == "Privacy_ScreenCapture") }
+        // macOS 15 finds no query in an address like this, but still opens it.
+        #expect(urls.first?.absoluteString.hasSuffix("?Privacy_Automation") == true)
+        if #available(macOS 26, *) { #expect(urls.last?.absoluteString.hasSuffix("?Privacy_AudioCapture") == true) }
+        else { #expect(urls.last?.absoluteString.hasSuffix("?Privacy_ScreenCapture") == true) }
         #expect(model.playbackHelp == [.spotifyDenied])
         fixture.music.onAccessRestored?(.spotify)
         #expect(model.playbackHelp.isEmpty && model.musicPermissionHelp == nil)
