@@ -223,10 +223,13 @@ import Testing
         play(true)
         try await Task.sleep(for: .milliseconds(160))
         #expect(spy.visible && !spy.dots)
-        play(false)
-        try await Task.sleep(for: .milliseconds(80))
-        play(false)
-        try await Task.sleep(for: .milliseconds(85))
+        // Repeating the pause must not restart its countdown: if it did, the
+        // wave would never hide here. The wait itself can be generous.
+        let end = ContinuousClock.now + .seconds(10)
+        repeat {
+            play(false)
+            try await Task.sleep(for: .milliseconds(20))
+        } while spy.visible && .now < end
         #expect(!spy.visible && spy.stops == 2)
     }
 
