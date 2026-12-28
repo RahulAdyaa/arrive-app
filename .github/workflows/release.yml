@@ -1,9 +1,13 @@
 # A tag like v0.1.0 builds the app, tries it on four kinds of Mac and prepares
 # a DRAFT release. Only the owner sees a draft, and publishes it by hand.
+# A push to main that changes more than words runs the same checks, without
+# the draft.
 name: Release
 on:
   push:
     tags: ["v*"]
+    branches: [main]
+    paths-ignore: ["**.md", "docs/images/**"]
 
 # Each job gets only what it names.
 permissions: {}
@@ -30,6 +34,7 @@ jobs:
           echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
           echo "$xcode"
       - name: The tag is the app's version
+        if: github.ref_type == 'tag'
         run: |
           version="$(plutil -extract CFBundleShortVersionString raw -o - Resources/Info.plist)"
           [[ "$GITHUB_REF_NAME" == "v$version" ]] || { echo "The tag is $GITHUB_REF_NAME, but the app is $version."; exit 1; }
@@ -94,6 +99,7 @@ jobs:
 
   draft:
     name: Prepare the draft
+    if: github.ref_type == 'tag'
     needs: [build, test, try]
     runs-on: ubuntu-latest
     timeout-minutes: 5
