@@ -339,15 +339,18 @@ import Testing
         model.paths = paths
         model.setSoundDisplay(available: true)
         let cover = try #require(SongCover(data: MadeUpCover.plain(0x3080F0)))
-        player.pictures[42] = (try item(), cover)
-        player.songs = [try item()]
+        // One song that plays on. A new one each time would say "30 seconds,
+        // now" again, and after three seconds that is a song started again.
+        let ours = try item()
+        player.pictures[42] = (ours, cover)
+        player.songs = [ours]
         player.onChange?(try rival())
         input.snapshot?([SoundClient(app: chrome, object: 1, pid: 42, route: 1)])
         model.setSound(chrome)
         try await wait { model.player?.cover == cover }
         let time = try #require(model.player?.time)
         for _ in 0..<3 {
-            for (pick, buttons) in [(try item(), true), (try rival(), false)] {
+            for (pick, buttons) in [(ours, true), (try rival(), false)] {
                 player.onChange?(pick)
                 // From the first moment on.
                 for _ in 0..<20 {
