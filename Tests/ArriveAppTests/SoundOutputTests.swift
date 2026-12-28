@@ -25,7 +25,13 @@ import Testing
         func picture(_ artist: String, _ place: String?) throws -> Data {
             let line = ArtistLine(artist: artist, place: place).font(.system(size: 11)).lineLimit(1).truncationMode(.tail)
                 .frame(width: 165, height: 16, alignment: .leading)
-            return try #require(ImageRenderer(content: line).cgImage?.dataProvider?.data as Data?)
+            // ImageRenderer needs Metal, which crashes on GitHub's Intel Macs.
+            let host = NSHostingView(rootView: line)
+            host.frame = CGRect(x: 0, y: 0, width: 165, height: 16)
+            host.layoutSubtreeIfNeeded()
+            let image = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: image)
+            return try #require(image.tiffRepresentation)
         }
         let long = "North Window with the Harbour Street Orchestra and Friends"
         #expect(try picture(long, "AirPods Pro") != picture(long, "HomePod mini"))
