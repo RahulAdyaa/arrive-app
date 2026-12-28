@@ -122,7 +122,7 @@ struct PointerTests {
     @Test func aRowThatOpensSomethingLightsUpAndNeverTakesTheClick() throws {
         _ = NSApplication.shared
         var panels: [NSPanel] = []
-        defer { panels.forEach { $0.contentView = nil } }
+        defer { panels.forEach { $0.orderOut(nil); $0.contentView = nil } }
         func host(_ link: SourceLink?) -> NSHostingView<AnyView> {
             let host = NSHostingView(rootView: AnyView(Color.black.frame(width: 80, height: 30).opens(link, reach: CGSize(width: 6, height: 6)).padding(20)))
             host.frame = CGRect(x: 0, y: 0, width: 120, height: 70)
@@ -131,8 +131,17 @@ struct PointerTests {
             panel.setFrame(host.frame, display: false)
             panel.contentView = host
             panels.append(panel)
+            // As the real notch is. macOS 15 doesn't move an animation on in a
+            // window that was never on screen.
+            panel.alphaValue = 0
+            panel.orderFrontRegardless()
             host.layoutSubtreeIfNeeded()
             return host
+        }
+        func until(_ done: () throws -> Bool) rethrows -> Bool {
+            let end = Date.now + 5
+            while Date.now < end { if try done() { return true }; RunLoop.main.run(until: .now + 0.05) }
+            return try done()
         }
         func edge(_ host: NSView) throws -> CGFloat {
             let image = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
@@ -147,10 +156,8 @@ struct PointerTests {
         #expect(watch.trackingAreas.contains { $0.options.isSuperset(of: [.activeAlways, .mouseEnteredAndExited]) })
         let before = try edge(link)
         watch.change(true)
-        RunLoop.main.run(until: .now + 0.4)
-        #expect(try edge(link) > before + 0.05)
+        #expect(try until { try edge(link) > before + 0.05 })
         watch.change(false)
-        RunLoop.main.run(until: .now + 0.4)
-        #expect(abs(try edge(link) - before) < 0.02)
+        #expect(try until { abs(try edge(link) - before) < 0.02 })
     }
 }
