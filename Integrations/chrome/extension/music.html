@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Arrive · Browser music</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+      :root { color-scheme: light dark; font: 14px/1.45 system-ui, sans-serif }
+      body { margin: 8vh auto; max-width: 430px; padding: 20px; color: CanvasText }
+      h1 { font-size: 22px; margin: 0 }
+      p { margin: 8px 0 12px; color: color-mix(in srgb, CanvasText 76%, Canvas) }
+      label { display: flex; gap: 8px; padding: 8px 0; align-items: center }
+      input { margin: 0; inline-size: 16px; block-size: 16px }
+      button { font: inherit; cursor: pointer; border: 0; border-radius: 8px; padding: 7px 12px }
+      button:disabled { opacity: .55; cursor: default }
+      #enable { background: #0861ce; color: white; flex: 1 }
+      footer { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px }
+      small { display: block; margin-top: 14px }
+      #status:empty { display: none }
+    </style>
+    <script type="module" src="music.mjs"></script>
+  </head>
+  <body>
+    <h1>Browser music</h1>
+    <p>Choose where Arrive can read the current title, artist and play state and control playback. Downloads work independently.</p>
+    <label><input id="youtube" type="checkbox" disabled>YouTube</label>
+    <label><input id="youtubeMusic" type="checkbox" disabled>YouTube Music</label>
+    <p>If you turn on the wave in Arrive, it measures all sound from Chrome, including other tabs.</p>
+    <footer>
+      <button id="enable" disabled>Enable browser music</button>
+      <button id="disable" disabled>Disable all</button>
+    </footer>
+    <small id="status" role="status"></small>
+    <small>Turn on Show Music in Arrive and install the media bridge on this Mac.</small>
+  </body>
+</html>

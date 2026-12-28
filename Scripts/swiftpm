@@ -1,0 +1,26 @@
+#!/bin/bash
+# Use the matching public PackageDescription interface if a CLT update left
+# a stale Swift 5 private interface beside a Swift 6 library.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export CLANG_MODULE_CACHE_PATH="${CLANG_MODULE_CACHE_PATH:-$PWD/.build/module}"
+api="$(dirname "$(xcrun --find swiftc)")/../lib/swift/pm/ManifestAPI"
+base="$api/PackageDescription.swiftmodule/$(uname -m)-apple-macos"
+if [[ -f "$base.private.swiftinterface" && -f "$base.swiftinterface" ]] &&
+   grep -q "Apple Swift version 5\." "$base.private.swiftinterface" &&
+   grep -q "Apple Swift version 6\." "$base.swiftinterface"; then
+    export SWIFTPM_CUSTOM_LIBS_DIR="$PWD/.build/swiftpm-libs"
+    dst="$SWIFTPM_CUSTOM_LIBS_DIR/ManifestAPI"
+    mkdir -p "$dst/PackageDescription.swiftmodule"
+    if ! cmp -s "$base.swiftinterface" "$dst/PackageDescription.swiftmodule/$(basename "$base").swiftinterface"; then
+        cp "$base.swiftinterface" "$dst/PackageDescription.swiftmodule/"
+    fi
+    ln -sfn "$api/libPackageDescription.dylib" "$dst/libPackageDescription.dylib"
+fi
+developer="$(xcode-select -p)/Library/Developer"
+if [[ "${1:-}" == test && -d "$developer/Frameworks/Testing.framework" ]]; then
+    set -- "$@" -Xswiftc -F -Xswiftc "$developer/Frameworks" \
+        -Xlinker -rpath -Xlinker "$developer/Frameworks" \
+        -Xlinker -rpath -Xlinker "$developer/usr/lib"
+fi
+exec swift "$@"

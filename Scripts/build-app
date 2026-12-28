@@ -1,0 +1,97 @@
+#!/bin/bash
+# Local build only. Developer ID distribution is a separate release step.
+set -euo pipefail
+output="${2:-dist}"
+if [[ "$output" != /* && -n "${2:-}" ]]; then output="$PWD/$output"; fi
+cd "$(dirname "$0")/.."
+if [[ "$output" != /* ]]; then output="$PWD/$output"; fi
+[[ $# -le 2 ]] || { echo "Usage: Scripts/build-app [debug|release] [output-folder]" >&2; exit 64; }
+config="${1:-release}"
+# macOS opens any copy called .app, also an old one. Only the installed app in
+# the main checkout, where .git is a folder, keeps that name.
+name=Arrive.app.off
+[[ "$output" == "$PWD/dist" && -d .git ]] && name=Arrive.app
+case "$config" in
+    debug|release) ;;
+    *) echo "Usage: Scripts/build-app [debug|release] [output-folder]" >&2; exit 64 ;;
+esac
+python3 Scripts/media-sites.py --check
+# This Mac's own chip, or both with ARRIVE_UNIVERSAL=1. Each has its own
+# build folder, because the Command Line Tools alone can't build both at once.
+triples=()
+if [[ "${ARRIVE_UNIVERSAL:-}" == 1 ]]; then triples=(arm64 x86_64); fi
+if [[ ${#triples[@]} == 0 ]]; then
+    Scripts/swiftpm build -c "$config"
+else
+    for arch in "${triples[@]}"; do
+        # Without the name of this folder and the time, the same source gives
+        # the same program everywhere.
+        ZERO_AR_DATE=1 Scripts/swiftpm build -c "$config" --triple "$arch-apple-macosx14.0" --scratch-path ".build/$arch" \
+            -Xswiftc -file-prefix-map -Xswiftc "$PWD=." -Xcc "-ffile-prefix-map=$PWD=." -Xcxx "-ffile-prefix-map=$PWD=." \
+            -Xlinker -reproducible -Xlinker -oso_prefix -Xlinker "$PWD/"
+    done
+fi
+# Stage and sign before touching the installed .app. An open session can
+# finish using its mapped executable until the next launch.
+mkdir -p "$output"
+stage="$(mktemp -d "$output/.arrive.XXXXXX")"
+trap 'rm -rf -- "$stage"' EXIT
+bundle="$stage/$name"
+dest="$bundle/Contents"
+icons="$stage/Arrive.iconset"
+mkdir -p "$dest/MacOS" "$dest/Resources" "$icons"
+cp Resources/Info.plist "$dest/"
+xcrun swiftc Scripts/GenerateIcon.swift App/ArriveMark.swift -o "$stage/GenerateIcon"
+"$stage/GenerateIcon" "$icons"
+iconutil -c icns "$icons" -o "$dest/Resources/Arrive.icns"
+for executable in Arrive arrivectl ArriveChromeHost ArriveMediaHost ArriveActions; do
+    if [[ ${#triples[@]} == 0 ]]; then
+        install -m 755 ".build/$config/$executable" "$dest/MacOS/$executable"
+    else
+        lipo -create ".build/arm64/$config/$executable" ".build/x86_64/$config/$executable" -output "$dest/MacOS/$executable"
+    fi
+done
+# Names of functions are half of the app's size and only help to read a crash.
+# They stay beside the app, never in it.
+if [[ "$config" == release ]]; then
+    xcrun dsymutil ${triples[@]+--oso-prepend-path "$PWD"} "$dest/MacOS/Arrive" -o "$stage/Arrive.dSYM" 2>/dev/null
+    for executable in Arrive arrivectl ArriveChromeHost ArriveMediaHost ArriveActions; do
+        xcrun strip -x "$dest/MacOS/$executable" 2>/dev/null
+    done
+    rm -rf -- "$output/Arrive.dSYM"
+    mv "$stage/Arrive.dSYM" "$output/Arrive.dSYM"
+fi
+python3 -B Scripts/now-playing/bundle.py "$dest"
+codesign --force --sign - --identifier local.rahuladyaa.Arrive.nowplaying "$dest/MacOS/ArriveNowPlaying"
+codesign --force --sign - --identifier local.rahuladyaa.Arrive.cli "$dest/MacOS/arrivectl"
+codesign --force --sign - --identifier local.rahuladyaa.Arrive.chrome "$dest/MacOS/ArriveChromeHost"
+codesign --force --sign - --identifier local.rahuladyaa.Arrive.media "$dest/MacOS/ArriveMediaHost"
+codesign --force --sign - --identifier local.rahuladyaa.Arrive.actions "$dest/MacOS/ArriveActions"
+codesign --force --sign - "$bundle"
+codesign --verify --deep --strict "$bundle"
+swift - "$bundle" "$output/$name" <<'SWIFT'
+import Foundation
+let built = URL(fileURLWithPath: CommandLine.arguments[1])
+let installed = URL(fileURLWithPath: CommandLine.arguments[2])
+let fm = FileManager.default
+do {
+    if fm.fileExists(atPath: installed.path) {
+        guard try installed.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false,
+              Bundle(url: installed)?.bundleIdentifier == "local.rahuladyaa.Arrive" else {
+            throw CocoaError(.fileWriteFileExists)
+        }
+        _ = try fm.replaceItemAt(installed, withItemAt: built, options: .usingNewMetadataOnly)
+    } else {
+        try fm.moveItem(at: built, to: installed)
+    }
+} catch {
+    fputs("Cannot install Arrive.app: \(error.localizedDescription)\n", stderr)
+    exit(1)
+}
+SWIFT
+bundle="$output/$name"
+codesign --verify --deep --strict "$bundle"
+if [[ ! -e "$output/arrivectl" && ! -L "$output/arrivectl" ]]; then
+    ln -s "$name/Contents/MacOS/arrivectl" "$output/arrivectl"
+fi
+printf 'Built %s\n' "$bundle"

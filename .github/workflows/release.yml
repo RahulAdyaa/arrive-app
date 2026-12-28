@@ -1,0 +1,106 @@
+# A tag like v0.1.0 builds the app, tries it on four kinds of Mac and prepares
+# a DRAFT release. Only the owner sees a draft, and publishes it by hand.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+
+# Each job gets only what it names.
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: Make the files
+    runs-on: macos-26
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &tools
+        name: Use Apple's newest version 26 tools
+        run: |
+          xcode="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -n 1)"
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+          echo "$xcode"
+      - name: The tag is the app's version
+        run: |
+          version="$(plutil -extract CFBundleShortVersionString raw -o - Resources/Info.plist)"
+          [[ "$GITHUB_REF_NAME" == "v$version" ]] || { echo "The tag is $GITHUB_REF_NAME, but the app is $version."; exit 1; }
+      - run: Scripts/make-release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: .build/release-files/
+          if-no-files-found: error
+          retention-days: 7
+
+  test:
+    name: Tests on ${{ matrix.mac }}
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy: &macs
+      fail-fast: false
+      matrix:
+        # The first two are Apple silicon.
+        mac: [macos-15, macos-26, macos-15-intel, macos-26-intel]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - *tools
+      - run: Scripts/swiftpm test --no-parallel
+      - run: Scripts/swiftpm test --package-path Packages/HubCore
+      - run: python3 -B Tests/install_smoke.py
+
+  try:
+    name: Install on ${{ matrix.mac }}
+    needs: build
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy: *macs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: files
+      - name: Start the app
+        run: |
+          (cd files && shasum -a 256 -c Arrive.zip.sha256)
+          ditto -x -k files/Arrive.zip app
+          ARRIVE_BUILD_DIR="$PWD/app" python3 -B Tests/bundle_smoke.py
+      - name: Install, update and remove it with get.sh
+        run: python3 -B Tests/install_smoke.py --this-mac files
+
+  draft:
+    name: Prepare the draft
+    needs: [build, test, try]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # Only to add the draft.
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: files
+      - name: Add the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Arrive ${GITHUB_REF_NAME#v}" \
+            --notes-file files/notes.md files/Arrive.zip files/Arrive.zip.sha256
