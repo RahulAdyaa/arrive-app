@@ -34,9 +34,11 @@ import Testing
             ;;
           get)
             if [ -n "$4" ]; then
+              delay=0
+              if [ -f slow-songs ]; then /bin/rm slow-songs; delay=2; fi
               echo "$4" >> asked
               if [ -f fail-songs ]; then exit 124; fi
-              if [ -f slow-songs ]; then /bin/rm slow-songs; /bin/sleep 2; fi
+              /bin/sleep $delay
               /bin/cat songs
               exit 0
             fi
@@ -50,8 +52,12 @@ import Testing
             /bin/cat current
             ;;
           cover)
+            # Take the marker before reporting: the test may replace this
+            # process right after, and the next one must not turn slow.
+            delay=0
+            if [ -f slow ]; then /bin/rm slow; delay=2; fi
             echo "cover$4" >> covers
-            if [ -f slow ]; then /bin/rm slow; /bin/sleep 2; fi
+            /bin/sleep $delay
             /bin/cat picture
             ;;
           send)
