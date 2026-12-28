@@ -101,7 +101,7 @@ private final class MediaPort {
     let port = try MediaPort(paths: paths)
     let id = String(repeating: "a", count: 32)
     let snapshot = MediaFrame.snapshot(.init(id: id, seq: 1, site: .youtubeMusic, state: .playing,
-                                             ageMs: 3000, artist: "B.A.L.L.O.O.N.", controls: [.pause]))
+                                             ageMs: 3000, artist: "L.A.N.T.E.R.N.", controls: [.pause]))
     try port.send(snapshot)
     let deadline = ContinuousClock.now + .seconds(2)
     while events.withLock({ $0.isEmpty }) && .now < deadline { try await Task.sleep(for: .milliseconds(5)) }

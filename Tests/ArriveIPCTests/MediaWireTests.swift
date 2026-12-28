@@ -5,7 +5,7 @@ import Testing
 struct MediaWireTests {
     let id = String(repeating: "a", count: 32)
 
-    private func snapshot(_ title: String = "B.A.L.L.O.O.N.", artist: String = "mo.ri.no") -> MediaFrame {
+    private func snapshot(_ title: String = "L.A.N.T.E.R.N.", artist: String = "ta.lo.mi") -> MediaFrame {
         .snapshot(MediaSnapshot(id: id, seq: 1, site: .youtubeMusic, state: .playing,
                                 ageMs: 3000, title: title, artist: artist, controls: [.pause]))
     }
@@ -38,12 +38,12 @@ struct MediaWireTests {
                 continue
             }
             #expect(frame.title == nil)
-            #expect(frame.artist == "mo.ri.no")
+            #expect(frame.artist == "ta.lo.mi")
             #expect(!String(decoding: data, as: UTF8.self).contains("private"))
         }
         #expect(MediaWire.label("e\u{301}")?.unicodeScalars.count == 1)
-        #expect(MediaWire.label("B.A.L.L.O.O.N.") == "B.A.L.L.O.O.N.")
-        #expect(MediaWire.label("mo.ri.no") == "mo.ri.no")
+        #expect(MediaWire.label("L.A.N.T.E.R.N.") == "L.A.N.T.E.R.N.")
+        #expect(MediaWire.label("ta.lo.mi") == "ta.lo.mi")
     }
 
     @Test func malformedOrSmuggledFieldsNeverCrossMedia() throws {

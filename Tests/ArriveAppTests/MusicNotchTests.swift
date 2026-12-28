@@ -115,7 +115,7 @@ struct MusicNotchTests {
         await MusicPlayerIcon.prepare(.browser(.youtube))
         let youtube = MusicTrack(source: .browser(.youtube), title: "Roadside Rain", artist: "Moon River",
                                  isPlaying: true, canControl: true)
-        let webMusic = MusicTrack(source: .browser(.youtubeMusic), title: "Night Crossing", artist: "mo.ri.no",
+        let webMusic = MusicTrack(source: .browser(.youtubeMusic), title: "Night Crossing", artist: "ta.lo.mi",
                                   isPlaying: false, canControl: true)
         let web = SoundApp(key: "web", name: "Web audio", path: "", pid: 42)
         model.setSound(web)
