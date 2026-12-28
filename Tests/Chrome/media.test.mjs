@@ -20,7 +20,7 @@ function port() {
 }
 const origin = site => 'https://' + sites[site]
 const match = site => origin(site) + '/*'
-const playing = () => ({state: 'playing', position: 0, title: 'B.A.L.L.O.O.N.', artist: 'mo.ri.no',
+const playing = () => ({state: 'playing', position: 0, title: 'L.A.N.T.E.R.N.', artist: 'ta.lo.mi',
                         generation: crypto.randomUUID()})
 const action = (frame, request = 1) => ({
   v: 1, source: 'chrome.media', type: 'command', id: frame.id, seq: frame.seq, request, action: frame.controls[0]
@@ -166,8 +166,8 @@ test('labels are NFC, bounded and independently filtered, with no URL or arbitra
   assert.equal(arriveMusicText(' e\u0301 '), 'é')
   for (const text of ['https://secret.invalid', 'WWW.example', 'A\u202eB', '\ud800', 'hi\nthere',
                        'x'.repeat(161), '🎵'.repeat(129), {}, ['x']]) assert.equal(arriveMusicText(text), undefined)
-  assert.equal(arriveMusicText('mo.ri.no'), 'mo.ri.no')
-  assert.equal(arriveMusicText('B.A.L.L.O.O.N.'), 'B.A.L.L.O.O.N.')
+  assert.equal(arriveMusicText('ta.lo.mi'), 'ta.lo.mi')
+  assert.equal(arriveMusicText('L.A.N.T.E.R.N.'), 'L.A.N.T.E.R.N.')
   for (const bad of [{artist: []}, {title: null}, {artwork: 'https://private'}, {position: true}]) {
     assert.throws(() => sample({...playing(), ...bad}))
   }
@@ -178,7 +178,7 @@ test('labels are NFC, bounded and independently filtered, with no URL or arbitra
   await s.tick()
   const frame = s.native[0].frames[0]
   assert.deepEqual(frame, {v: 1, source: 'chrome.media', type: 'snapshot', id: frame.id, seq: 1,
-    site: 'youtube', state: 'playing', ageMs: 1000, controls: ['pause'], artist: 'mo.ri.no'})
+    site: 'youtube', state: 'playing', ageMs: 1000, controls: ['pause'], artist: 'ta.lo.mi'})
   assert.match(frame.id, /^[a-f0-9]{32}$/)
   assert.ok(!JSON.stringify(frame).includes('private'))
 })

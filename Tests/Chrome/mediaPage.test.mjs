@@ -25,7 +25,7 @@ function reader(site) {
     get() { throw new Error('Never inspect the page title') }
   })
   const metadata = {
-    title: 'Cafe\u0301', artist: 'mo.ri.no',
+    title: 'Cafe\u0301', artist: 'ta.lo.mi',
     get artwork() { throw new Error('Never inspect artwork') }
   }
   const commands = []
@@ -77,7 +77,7 @@ for (const site of Object.keys(sites)) {
     const sample = await r.read()
     assert.deepEqual(Object.keys(sample).sort(), ['artist', 'generation', 'position', 'state', 'title'])
     assert.equal(sample.title, 'Café')
-    assert.equal(sample.artist, 'mo.ri.no')
+    assert.equal(sample.artist, 'ta.lo.mi')
     assert.equal(sample.state, 'playing')
     assert.equal(await r.control(sample.generation), 'ok')
     assert.equal((await r.read()).state, 'paused')
