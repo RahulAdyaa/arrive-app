@@ -20,7 +20,7 @@ struct AgentClickTests {
             self.screen = screen
             suite = "AgentClick-" + UUID().uuidString
             defaults = try #require(UserDefaults(suiteName: suite))
-            defaults.set(["claude"], forKey: "agentProviders")
+            defaults.set(["claude", "antigravity"], forKey: "agentProviders")
             model = HubModel(defaults: defaults, clock: { 0 })
             let start = Date()
             let prior = Set(NSApp.windows.map(ObjectIdentifier.init))
@@ -86,7 +86,7 @@ struct AgentClickTests {
             try await Task.sleep(for: .milliseconds(500))
         }
         func settle() async throws { try await until { content.settled } }
-        private func until(_ done: () -> Bool) async throws {
+        func until(_ done: () -> Bool) async throws {
             let deadline = ContinuousClock.now + .seconds(3)
             while !done() && .now < deadline { try await Task.sleep(for: .milliseconds(5)) }
             try #require(done())
@@ -121,6 +121,35 @@ struct AgentClickTests {
         #expect(stage.host.event?.agentID == "claude:S1" && !stage.content.isOpen)
         try await stage.click(point)
         #expect(stage.opened == ["claude:S1"] && stage.details == 0)
+    }
+
+    /// Antigravity can only be brought forward. The notch then says which chat
+    /// it was, after a click in the list and after one on a card.
+    @Test(arguments: [false, true])
+    func aChatWithoutALinkIsNamedAfterTheClick(card: Bool) async throws {
+        guard let stage = try Stage(agents: 0) else { return }
+        defer { stage.close() }
+        stage.model.onEvent = { [presenter = stage.presenter] in presenter.enqueue($0) }
+        for event in card ? ["UserPromptSubmit", "Stop"] : ["UserPromptSubmit"] {
+            stage.model.agents.receive(.init(provider: .antigravity, session: "A", event: event, application: "com.google.antigravity",
+                                             project: "made-up", title: "Fix the login", applicationPID: 42))
+        }
+        stage.presenter.refresh(summary: Summary(stage.model), visible: true, screens: [stage.screen])
+        if card {
+            let row = try #require(stage.model.agents.rows.first)
+            stage.presenter.enqueue(NotchEvent(finished: row))
+            try await stage.until { stage.host.event?.kind == .agentFinished }
+            try await Task.sleep(for: .milliseconds(500))
+            try await stage.click(CGPoint(x: stage.camera.midX - 60, y: stage.camera.minY - 14))
+        } else {
+            try await stage.hover()
+            try await Task.sleep(for: .milliseconds(600))
+            try await stage.click(stage.row(0))
+        }
+        #expect(stage.opened == ["antigravity:A"] && stage.details == 0)
+        try stage.send(.mouseMoved, CGPoint(x: stage.camera.midX, y: stage.camera.minY - 400))
+        try await stage.until { stage.host.event?.kind == .find }
+        #expect(stage.host.event?.subtitle == "Choose this chat in Antigravity")
     }
 
     /// A new request moves every row down. A click aimed at the old place

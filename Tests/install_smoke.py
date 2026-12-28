@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-GITHUB = "https://github.com/RahulAdyaa/arrive/"
+GITHUB = "https://github.com/RahulAdyaa/arrive-app/"
 TOOLS = ["swift", "swiftc", "xcode-select", "xcrun", "git", "python3", "clang", "make", "lipo", "strip"]
 folder = threading.Lock()  # The current folder belongs to the whole process.
 

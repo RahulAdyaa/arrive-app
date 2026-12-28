@@ -78,7 +78,7 @@ Arrive is made for macOS 14 or later, on Apple silicon or Intel.
 | Files on the notch | A notch for dropping | **Keep Copied Files** still works | By hand on macOS 27 |
 | Going to the right terminal tab | Terminal or iTerm2, and Automation access | The app comes forward | Terminal |
 | Limits of Claude and Codex | A signed-in account | No line | macOS 27 |
-| Downloads | A browser that reports to macOS, files in Downloads | No row | Chrome, Brave, Edge. Not Safari, Firefox or Arc |
+| Downloads | A browser that reports to macOS, files in Downloads or a folder you added | No row | Chrome, Brave, Edge. Not Safari, Firefox or Arc |
 | Music with buttons | Music or Spotify, and Automation access | The card without buttons, or no card | macOS 27 |
 | Other sound, music wave | macOS 14.2 and audio access | The switch is hidden, the bars stay still | macOS 27 only |
 | Titles from any player | The same. It uses a part of macOS that Apple doesn't document | The plain sound card | macOS 27 only |

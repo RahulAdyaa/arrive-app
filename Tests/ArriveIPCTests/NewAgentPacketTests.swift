@@ -21,6 +21,15 @@ struct NewAgentPacketTests {
         #expect(!String(decoding: try JSONEncoder().encode(row), as: UTF8.self).contains("private"))
     }
 
+    /// Codex 0.147 to 0.149, at least, also told hooks about the prompt of its own
+    /// reviewer, as if it were the chat's next turn, and never that it ended.
+    /// https://github.com/openai/codex/issues/40802
+    @Test func codexsReviewerIsNotATurnOfTheChat() {
+        let prompt = #""hook_event_name":"UserPromptSubmit","turn_id":"t2","prompt":"Made up",\#(Self.base)"#
+        #expect(packet(.codex, #"{"model":"codex-auto-review",\#(prompt)}"#) == nil)
+        #expect(packet(.codex, #"{"model":"made-up",\#(prompt)}"#)?.turn == "t2")
+    }
+
     /// Kiro gives the prompt only in the environment, which Arrive doesn't read.
     @Test func kirosPromptHasNoName() throws {
         let row = try #require(packet(.kiro, #"{"hook_event_name":"userPromptSubmit",\#(Self.base)}"#))

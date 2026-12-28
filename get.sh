@@ -1,8 +1,8 @@
 #!/bin/bash
 # Installs Arrive, an app that shows what your Mac is doing in the notch.
-# https://github.com/RahulAdyaa/arrive
+# https://github.com/RahulAdyaa/arrive-app
 #
-#   curl -fsSL https://raw.githubusercontent.com/RahulAdyaa/arrive/main/get.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/RahulAdyaa/arrive-app/main/get.sh | bash
 #
 # It downloads the finished app from the latest release on GitHub, checks it
 # and puts it in your own Applications folder. Run it again to update. It needs
@@ -11,8 +11,8 @@
 # Everything is a function that the last line calls, so half a download does
 # nothing. install.sh uses the same functions with an app that it builds.
 
-repository=https://github.com/RahulAdyaa/arrive
-line="curl -fsSL https://raw.githubusercontent.com/RahulAdyaa/arrive/main/get.sh | bash"
+repository=https://github.com/RahulAdyaa/arrive-app
+line="curl -fsSL https://raw.githubusercontent.com/RahulAdyaa/arrive-app/main/get.sh | bash"
 details=
 
 usage() { cat <<TEXT

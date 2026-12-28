@@ -32,6 +32,7 @@ final class BrowserDownloads {
 
     @MainActor fileprivate final class Item {
         var id = UUID().uuidString.lowercased()
+        let folder: String
         let start: Date
         var report: Report?
         var last = Sample()
@@ -41,7 +42,7 @@ final class BrowserDownloads {
         var shown = false
         /// Chrome's own row has shown this very file.
         var isChromes = false
-        init(_ report: Report, start: Date) { self.report = report; self.start = start }
+        init(_ report: Report, folder: String, start: Date) { self.report = report; self.folder = folder; self.start = start }
 
         var key: ActivityKey { ActivityKey(source: DownloadInfo.localSource, id: id) }
         var known: Bool { last.total != nil || last.done > 0 }
@@ -94,9 +95,17 @@ final class BrowserDownloads {
     private var items = [Item]()
     private var messages = [(file: URL, at: Date, used: Bool)]()
     private var files = [ActivityKey: URL]()
-    private var token: Any?
+    private var tokens = [String: Any]()
     private var observer: NSObjectProtocol?
     private var timer: Timer?
+
+    /// Folders besides Downloads. macOS reports only files right inside a
+    /// folder, so one inside another has to be added itself.
+    var more: [URL] = [] {
+        didSet { if isOn { listen() } }
+    }
+    var folders: [URL] { [folder] + more.map(Self.real).filter { $0.path != folder.path } }
+    var isOn: Bool { observer != nil }
 
     var isWatching: Bool { !items.isEmpty }
     func file(_ key: ActivityKey) -> URL? { files[key] }
@@ -114,39 +123,58 @@ final class BrowserDownloads {
     }
 
     func start() {
-        guard token == nil else { return }
-        token = Progress.addSubscriber(forFileURL: folder) { [weak self] progress in
-            let link = Link(progress)
-            Self.onMain { [weak self] in self?.add(link.report) }
-            return { [weak self] in Self.onMain { [weak self] in self?.end(link.report) } }
-        }
+        guard !isOn else { return }
         observer = DistributedNotificationCenter.default().addObserver(
             forName: .init("com.apple.DownloadFileFinished"), object: nil, queue: .main) { [weak self] message in
             guard let path = message.object as? String, path.hasPrefix("/") else { return }
             MainActor.assumeIsolated { self?.finished(URL(fileURLWithPath: path)) }
         }
+        listen()
+    }
+
+    private func listen() {
+        let next = folders
+        for path in tokens.keys where !next.contains(where: { $0.path == path }) {
+            tokens.removeValue(forKey: path).map(Progress.removeSubscriber)
+            drop { $0.folder == path }
+        }
+        for folder in next where tokens[folder.path] == nil {
+            tokens[folder.path] = Progress.addSubscriber(forFileURL: folder) { [weak self] progress in
+                let link = Link(progress)
+                Self.onMain { [weak self] in
+                    // It may have been removed a moment ago.
+                    guard self?.tokens[folder.path] != nil else { return }
+                    self?.add(link.report, in: folder)
+                }
+                return { [weak self] in Self.onMain { [weak self] in self?.end(link.report) } }
+            }
+        }
     }
 
     func stop() {
-        if let token { Progress.removeSubscriber(token) }
+        tokens.values.forEach(Progress.removeSubscriber)
         if let observer { DistributedNotificationCenter.default().removeObserver(observer) }
-        token = nil
+        tokens.removeAll()
         observer = nil
         timer?.invalidate()
         timer = nil
-        // One that somebody waits for hasn't stopped. It turns into "Lost".
-        let shown = items.filter { $0.shown && !isAwaited($0.key) }
-        items.removeAll()
         messages.removeAll()
+        drop { _ in true }
+    }
+
+    /// One that somebody waits for hasn't stopped. It turns into "Lost".
+    private func drop(_ gone: (Item) -> Bool) {
+        let shown = items.filter { gone($0) && $0.shown && !isAwaited($0.key) }
+        items.removeAll(where: gone)
         for item in shown { withdraw(item) }
     }
 
-    func add(_ report: Report) {
-        let item = Item(report, start: now())
+    func add(_ report: Report, in place: URL? = nil) {
+        let item = Item(report, folder: (place ?? folder).path, start: now())
         report.item = item
         items.append(item)
         // Only while something downloads.
-        guard token != nil, timer == nil else { return }
+        guard isOn, timer == nil else { return }
         let pulse = Timer(timeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
         pulse.tolerance = 0.1
         RunLoop.main.add(pulse, forMode: .common)
@@ -164,7 +192,7 @@ final class BrowserDownloads {
     /// Browsers send this once the finished file has its real name.
     func finished(_ file: URL) {
         let file = Self.real(file.deletingLastPathComponent()).appendingPathComponent(file.lastPathComponent)
-        guard file.deletingLastPathComponent().path == folder.path, !items.isEmpty,
+        guard !items.isEmpty, folders.contains(where: { $0.path == file.deletingLastPathComponent().path }),
               !messages.contains(where: { $0.file.path == file.path }) else { return }
         messages.append((file, now(), false))
         settle()
@@ -193,7 +221,7 @@ final class BrowserDownloads {
     private func join() {
         for fresh in items where fresh.report != nil && !fresh.shown && fresh.known {
             guard let old = items.first(where: {
-                $0 !== fresh && $0.report == nil && !$0.complete && !$0.last.cancelled && $0.last.total == fresh.last.total
+                $0 !== fresh && $0.folder == fresh.folder && $0.report == nil && !$0.complete && !$0.last.cancelled && $0.last.total == fresh.last.total
                     && ($0.name == nil || fresh.name == nil || $0.name == fresh.name)
                     && (fresh.last.total != nil || ($0.name != nil && $0.name == fresh.name))
             }) else { continue }
@@ -226,7 +254,8 @@ final class BrowserDownloads {
     private func matchMessages() {
         for i in messages.indices where !messages[i].used {
             let file = messages[i].file
-            let open = items.filter { $0.ended != nil && $0.last.downloading && files[$0.key] == nil }
+            let folder = file.deletingLastPathComponent().path
+            let open = items.filter { $0.folder == folder && $0.ended != nil && $0.last.downloading && files[$0.key] == nil }
             let bytes = size(file)
             func fits(_ item: Item) -> Bool { bytes == nil || bytes == item.last.total ?? item.last.done }
             guard let item = open.first(where: { $0.name == file.lastPathComponent })

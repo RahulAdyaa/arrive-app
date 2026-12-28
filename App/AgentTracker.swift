@@ -98,6 +98,8 @@ final class AgentTracker {
         var visited: Date?
         /// That app was in front already when the request came.
         var wasInFront = false
+        /// Codex was known and not in front when it asked.
+        var alone = false
         // A different Claude tool may have run beside this wait. Only a
         // listing started after that event can settle the ambiguity.
         var parallelCheck: UUID?
@@ -170,6 +172,8 @@ final class AgentTracker {
         var ended: AgentState?
         var stoppedAt: Date?
         var nextCheck = Date.distantPast
+        /// A request that nobody was there to answer has just ended.
+        var endedAlone = false
 
         init(_ e: AgentPacket, id: String, birth: UInt64?, groupKey: ActivityKey) {
             self.groupKey = groupKey
@@ -237,6 +241,7 @@ final class AgentTracker {
                         // result then means that the agent goes on.
                         if inFlight[scope]?.isEmpty != false { waits[pending] = nil }
                     } else if sameTool, inFlight[scope]?.values.contains(where: { $0.tool == closedTool }) != true {
+                        endedAlone = endedAlone || e.event == "PostToolUse" && wait.alone && wait.seenInFront == nil
                         waits[pending] = nil
                     }
                 }
@@ -245,7 +250,7 @@ final class AgentTracker {
             return true
         }
 
-        private var knowsApp: Bool { (applicationPID ?? 0) > 1 || application != nil }
+        var knowsApp: Bool { (applicationPID ?? 0) > 1 || application != nil }
 
         /// Escape at a request looks the same as nobody being there. Two
         /// minutes without news after a visit, it has probably been answered.
@@ -325,6 +330,13 @@ final class AgentTracker {
     }
 
     private var sessions: [String: Session] = [:]
+    /// Codex chats that answer their own requests ("Approve for me"). Codex
+    /// tells hooks about a request before it decides who answers, and never
+    /// who does. If one ends while nobody was in Codex, it was Codex. Then the
+    /// next gets time for that: of 1,587 such reviews on the first Mac, none
+    /// took longer than 37 seconds. A longer one calls after all.
+    private var answersItself: Set<String> = []
+    private static let review: TimeInterval = 45
     private var timer: Task<Void, Never>?
     private var lookup: UUID?
     private var nextOwnerCheck = Date.distantPast
@@ -436,6 +448,13 @@ final class AgentTracker {
             sessions[id] = s
         }
         guard s.reconcile(e, scope: scope) else { return }
+        if s.endedAlone {
+            s.endedAlone = false
+            if !isInFront(s.row(at: e.at)) {
+                if answersItself.count >= 256 { answersItself.removeAll() }
+                answersItself.insert(id)
+            }
+        }
         if e.provider == .codex, e.event == "PreToolUse", !s.waits.isEmpty {
             // Permission can arrive ahead of its own tool start or a parallel
             // one. Allow one second for those hooks, even after a host visit.
@@ -480,6 +499,7 @@ final class AgentTracker {
                 if e.provider == .codex, parent, s.birth != nil, s.tty != nil, Self.isCommand(e.tool) {
                     wait.baseline = children(s.owner)
                 }
+                wait.alone = e.provider == .codex && s.knowsApp && !isInFront(s.row(at: e.at))
                 s.waits[key] = wait
                 s.nextCheck = e.at.addingTimeInterval(0.06)
             }
@@ -579,6 +599,7 @@ final class AgentTracker {
 
     func disconnect(_ provider: AgentProvider) {
         sessions = sessions.filter { $0.value.provider != provider }
+        if provider == .codex { answersItself.removeAll() }
         if provider == .claude { lookup = nil }
         tick()
     }
@@ -667,9 +688,13 @@ final class AgentTracker {
             // a second sample after one second before clearing.
             for wait in s.waits.values where !wait.confirmed && !wait.listedBusy {
                 // A denial or answer usually follows well within this interval.
-                let left = wait.since.addingTimeInterval(0.3).timeIntervalSince(time)
+                let review = answersItself.contains(s.id) && wait.request == nil && wait.reason != "Has a question"
+                let left = wait.since.addingTimeInterval(review ? Self.review : 0.3).timeIntervalSince(time)
                 if left > 0 { delay = min(delay, left) }
-                else { wait.confirmed = true }
+                else {
+                    wait.confirmed = true
+                    if review { answersItself.remove(s.id) }
+                }
             }
             if s.waits.values.contains(where: { $0.baseline != nil }) { delay = min(delay, 0.2) }
         }

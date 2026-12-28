@@ -304,7 +304,18 @@ struct ActivityPanel: View {
                 if model.showShelf { Button("Keep Copied Files") { model.keepCopiedFiles() } }
                 Toggle("Show Downloads From Any Browser", isOn: Binding(
                     get: { model.showBrowserDownloads }, set: { _ in model.toggleBrowserDownloads() }))
-                    .help("Files saved to your Downloads folder, as macOS reports them.")
+                    .help(model.downloadFoldersLine)
+                if model.showBrowserDownloads {
+                    Menu("Download Folders") {
+                        Text("Downloads is always included")
+                        ForEach(model.downloadFolders, id: \.path) { folder in
+                            Button("Remove " + (folder.path as NSString).abbreviatingWithTildeInPath) { model.removeDownloadFolder(folder) }
+                        }
+                        Divider()
+                        Button("Add Folder…") { model.onAddDownloadFolder?() }
+                            .disabled(model.downloadFolders.count >= HubModel.mostDownloadFolders)
+                    }
+                }
                 Toggle("Show download file names", isOn: Binding(
                     get: { model.showDownloadFileNames }, set: { _ in model.toggleDownloadFileNames() }))
                 Toggle("Prevent Idle Sleep for Jobs and Timers", isOn: Binding(get: { model.keepAwake }, set: { _ in model.toggleAwake() }))
@@ -540,13 +551,17 @@ private struct JobRow: View {
     let snapshotDate: Date?
     let close: () -> Void
     @State private var preview: String?
+    @Environment(\.dynamicTypeSize) private var typeSize
     private var job: Activity { record.activity }
     private var status: JobStatus { JobStatus(record) }
 
     var body: some View {
         HStack(spacing: 8) {
             let row = JobPresentation(record, model: model)
-            FlightRow(row: row, detailed: true, snapshotDate: snapshotDate)
+            Group {
+                if row.showsBar && !typeSize.isAccessibilitySize { DownloadRow(row: row, now: snapshotDate ?? .now) }
+                else { FlightRow(row: row, detailed: true, snapshotDate: snapshotDate) }
+            }
                 .frame(maxHeight: .infinity)
                 .opens(row.opens.map { label in
                     SourceLink(label: label) {

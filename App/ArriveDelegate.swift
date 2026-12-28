@@ -5,7 +5,7 @@ import UserNotifications
 @MainActor
 final class ArriveDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     private let defaults = UserDefaults.arrive
-    private lazy var model = HubModel(defaults: defaults, soundOutput: SoundOutput())
+    private lazy var model = HubModel(defaults: defaults, downloadsAtFirst: true, soundOutput: SoundOutput())
     private let menu = MenuBarPresenter()
     private lazy var notch = NotchPanelPresenter(model: model)
     private lazy var details = DetailsPresenter(model: model)
@@ -45,6 +45,7 @@ final class ArriveDelegate: NSObject, NSApplicationDelegate, UNUserNotificationC
             self?.details.close()
             self?.setup.show(first: false)
         }
+        model.onAddDownloadFolder = { [weak self] in self?.addDownloadFolder() }
         model.onChange = { [weak self] in self?.refresh() }
         if Bundle.main.bundleURL.pathExtension == "app" {
             UNUserNotificationCenter.current().delegate = self
@@ -106,6 +107,23 @@ final class ArriveDelegate: NSObject, NSApplicationDelegate, UNUserNotificationC
             DispatchQueue.main.async { [weak self] in self?.showDetails() }
         } else if firstLaunch {
             DispatchQueue.main.async { [weak self] in self?.setup.show(first: true) }
+        }
+    }
+
+    /// The panel would lie above the picker, so it comes back afterwards.
+    private func addDownloadFolder() {
+        details.close()
+        let picker = NSOpenPanel()
+        picker.canChooseFiles = false
+        picker.canChooseDirectories = true
+        picker.allowsMultipleSelection = true
+        picker.prompt = "Add"
+        picker.message = "Choose folders where your browsers save files. A folder inside one has to be added too."
+        NSApp.activate()
+        picker.begin { [weak self] answer in
+            guard answer == .OK, let self else { return }
+            self.model.addDownloadFolders(picker.urls)
+            self.showDetails()
         }
     }
 

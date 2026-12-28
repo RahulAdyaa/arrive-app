@@ -43,6 +43,7 @@ struct CoverSong: Equatable {
 /// player at a time, so a cover counts only when it reports this very song.
 /// Only the current and the previous cover are kept, in memory.
 @MainActor final class SongCovers {
+    typealias Sleep = @MainActor (ContinuousClock.Instant) async throws -> Void
     typealias Ask = (@escaping (NowPlayingPicture) -> Void) -> Void
     // Browsers need about 0.6 s to replace the previous cover.
     private static let tries = [0.8, 1.5, 4]
@@ -51,11 +52,12 @@ struct CoverSong: Equatable {
     private(set) var cover: SongCover?
     var onChange: (() -> Void)?
     private let ask: Ask
-    private let speed: Double
+    private let now: () -> ContinuousClock.Instant
+    private let sleep: Sleep
     private var song: CoverSong?
     private var found = false
     private var reported: NowPlayingItem?
-    private var since = ContinuousClock.now
+    private var since: ContinuousClock.Instant
     // The last accepted cover, and the one before it.
     private var latest: (song: CoverSong, picture: NowPlayingPicture)?
     private var previous: (song: CoverSong, picture: NowPlayingPicture)?
@@ -64,13 +66,16 @@ struct CoverSong: Equatable {
     private var asking: Task<Void, Never>?
     private var keeping: Task<Void, Never>?
 
-    init(speed: Double = 1, ask: @escaping Ask) {
-        self.speed = speed
+    init(now: @escaping () -> ContinuousClock.Instant = { .now },
+         sleep: @escaping Sleep = { try await Task.sleep(until: $0, clock: .continuous) }, ask: @escaping Ask) {
+        self.now = now
+        self.sleep = sleep
+        since = now()
         self.ask = ask
     }
 
     func update(song next: CoverSong?, reported item: NowPlayingItem?, resting: Bool = false) {
-        if item.map({ reported?.sameItem(as: $0) == true }) != true { since = .now }
+        if item.map({ reported?.sameItem(as: $0) == true }) != true { since = now() }
         reported = item
         guard let next else {
             let rest = !resting ? nil : found ? latest : rested
@@ -129,8 +134,9 @@ struct CoverSong: Equatable {
         }
         // Skipping on doesn't give the old cover another second.
         guard cover != nil, keeping == nil else { return }
-        keeping = Task { [weak self, speed] in
-            do { try await Task.sleep(for: .seconds(Self.grace / speed)) } catch { return }
+        let end = now() + .seconds(Self.grace)
+        keeping = Task { [weak self, sleep] in
+            do { try await sleep(end) } catch { return }
             guard let self, !Task.isCancelled, !self.found else { return }
             self.keeping = nil
             self.show(nil)
@@ -140,11 +146,10 @@ struct CoverSong: Equatable {
     private func start(_ song: CoverSong) {
         // Count from the moment macOS reported the song. One that has been
         // there for a while can be asked for straight away.
-        let settled = Duration.seconds(Self.tries[0] / speed)
-        let start = max(since, .now - settled)
-        asking = Task { [weak self, speed] in
+        let start = max(since, now() - .seconds(Self.tries[0]))
+        asking = Task { [weak self, sleep] in
             for wait in Self.tries {
-                do { try await Task.sleep(until: start + .seconds(wait / speed), clock: .continuous) } catch { return }
+                do { try await sleep(start + .seconds(wait)) } catch { return }
                 guard let self, !Task.isCancelled, !self.found else { return }
                 self.ask { [weak self] in self?.receive($0, for: song) }
             }

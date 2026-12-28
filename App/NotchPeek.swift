@@ -22,6 +22,8 @@ struct NotchPeek: Equatable {
         let help: Bool
         /// The line for an agent that isn’t connected yet.
         var connect = false
+        /// A download with its bar, below the agents. Jobs have their own rows.
+        var download = false
         var musicOnly: Bool { music != .none && agents == 0 && jobs == 0 && !companion && !help }
     }
 
@@ -56,6 +58,7 @@ struct NotchPeek: Equatable {
     var agentDetails: Bool { !rows.isEmpty || extraAgents > 0 }
     let running: Int
     let rows: [JobPresentation]
+    let download: JobPresentation?
     var needsClock: Bool { !agents.isEmpty || rows.contains { $0.stopwatch?.isRunning ?? ($0.status == .running) } }
     let more: Int
     let counts: [Tally]
@@ -115,25 +118,42 @@ struct NotchPeek: Equatable {
             let alone = music != .none && agentRows.isEmpty && total == 0 && !waits && !help
             // Permission cards take priority in the empty layout.
             let usage = !readings.isEmpty && !alone && !help && !offerPlayback && !offerNowPlaying
-            let count = min(agentRows.count, readings.isEmpty && line == nil ? 3 : 2)
+            // Once open, it stays in its place when it ends.
+            let loading = !agentRows.isEmpty && model.visible.contains {
+                $0.activity.isDownload && (JobStatus($0) == .running || previous?.download == true)
+            }
+            var room = readings.isEmpty && line == nil ? 3 : 2
+            if loading {
+                // It takes a row, wherever the notch isn't high enough for one more.
+                let left = Self.maximumHeight - Self.inset - Self.top - 22 - (music == .none ? 0 : 52)
+                    - (usage ? Self.usageHeight + 2 : 0) - (line == nil ? 0 : Self.connectHeight + Self.top)
+                room = min(room, Int(left / 43) - 1)
+            }
+            let count = min(agentRows.count, room)
+            let others = total - (loading ? 1 : 0)
             // Keep room for both Settings buttons without enlarging the notch.
             // Additional jobs stay reachable via the existing “more” row.
             let jobs = count > 0 ? 0 : min(total, help || usage || line != nil ? 2 : 3)
             layout = Layout(music: music, agents: count, jobs: jobs, more: count == 0 && total > jobs,
                             companion: count == 0 && (music == .none || waits),
-                            footer: count > 0 && (total > 0 || agentRows.count > count || waits),
-                            usage: usage, help: help, connect: line != nil)
+                            footer: count > 0 && (others > 0 || agentRows.count > count || waits),
+                            usage: usage, help: help, connect: line != nil, download: loading)
         }
         agents = Array(agentRows.prefix(layout.agents))
         extraAgents = agentRows.count - agents.count
         playbackHelp = layout.help ? model.playbackHelp : []
         usage = layout.usage ? readings : []
         let limit = layout.agents > 0 ? (layout.footer ? 1 : 0) : layout.jobs
+        // The one that runs. The one that has just ended keeps its place.
+        let files = layout.download ? model.visible.filter { $0.activity.isDownload } : []
+        let shown = files.first { JobStatus($0) == .running } ?? files.max { $0.activity.effectiveEnd < $1.activity.effectiveEnd }
+        download = shown.map { JobPresentation($0, model: model) }
+        let jobs = model.visible.filter { $0.activity.key != shown?.activity.key }
         let index = watch == nil ? limit : model.stopwatchInsertionIndex
-        var visible = model.visible.prefix(index < limit ? limit - 1 : limit).map { JobPresentation($0, model: model) }
+        var visible = jobs.prefix(index < limit ? limit - 1 : limit).map { JobPresentation($0, model: model) }
         if let watch, index < limit { visible.insert(.stopwatch(watch), at: index) }
         rows = visible
-        more = total - rows.count
+        more = total - rows.count - (download == nil ? 0 : 1)
         let totals = model.visible.reduce(into: [JobStatus: Int]()) { counts, row in
             if !row.activity.key.isClock { counts[JobStatus(row), default: 0] += 1 }
         }
@@ -174,7 +194,7 @@ struct NotchPeek: Equatable {
     /// The agents, or the jobs with the wait card.
     var cardHeight: CGFloat {
         if layout.agents > 0 {
-            return CGFloat(layout.agents * 43 + (layout.footer ? 22 : 0)) + (layout.usage ? Self.usageHeight + 2 : 0)
+            return CGFloat(layout.agents * 43 + (layout.footer ? 22 : 0) + (layout.download ? 43 : 0)) + (layout.usage ? Self.usageHeight + 2 : 0)
         }
         if layout.music != .none {
             let jobs = layout.jobs == 0 ? 0 : CGFloat(layout.jobs * 38 + 4 + (layout.more ? 15 : 0))
@@ -257,7 +277,7 @@ struct NotchPeekView: View {
                 .padding(.top, 8 - NotchPeek.top)
                 .padding(.bottom, 18 - NotchPeek.inset)
             } else if peek.layout.agents > 0 {
-                AgentPeek(peek: peek, now: snapshotDate, open: onAgent, details: onPress,
+                AgentPeek(peek: peek, now: snapshotDate, open: onAgent, openJob: onOpen, details: onPress,
                           wait: onWait, toggleAlerts: onToggleAlerts)
                     .frame(width: available, height: peek.cardHeight)
             } else if peek.offerPlayback || peek.offerNowPlaying {
