@@ -11,66 +11,75 @@ Arrive tells you when something finishes or needs you, so you can stay in the ap
 
 ![macOS 14 or later](https://img.shields.io/badge/macOS-14%2B-12161f?style=flat-square) ![Swift 6](https://img.shields.io/badge/Swift-6-12161f?style=flat-square) ![Runs locally](https://img.shields.io/badge/runs-locally-12161f?style=flat-square) ![MIT licence](https://img.shields.io/badge/licence-MIT-1fbf9c?style=flat-square)
 
-[Features](#what-you-get) · [Install](#install) · [Guide](docs/guide.md) · [How it works](docs/how-it-works.md) · [Privacy](docs/privacy.md)
+[Features](#features) · [Install](#install) · [What’s next](#whats-next) · [Guide](docs/guide.md) · [How it works](docs/how-it-works.md) · [Privacy](docs/privacy.md)
 
 <img src="docs/images/readme/launch.avif" alt="Arrive's launch video: windows pile up while Claude waits, the notch swallows them, and then it shows AI agents, an Allow button, finished jobs, dropped files and music" width="100%">
 
 </div>
 
-## What you get
+## Features
 
-- **Your AI agents, live.** See what Claude, Codex and [eleven other agents](#agents) are doing, and which one needs you. A small sign beside the camera shows that one is working, and the list shows how far it is if it keeps a to-do list.
-- **Allow or Deny from the notch.** Read Claude's full request and answer it without switching apps.
+- **Your AI agents, live.** See what Claude, Codex and [eleven other agents](#agents) are working on, and which one needs you.
+- **Answer from the notch.** Read Claude's full request and click Allow or Deny without switching apps.
+- **Downloads from any browser.** Name, size, progress and time left, as far as the browser shares them.
+- **One click to the source.** Click an agent, a download, a song or a call to open the app it comes from.
+- **Your music.** Cover, time and buttons for Spotify, Apple Music, YouTube and more.
+- **A place for files.** Drop a file on the notch and drag it out where you need it.
 - **One alert for everything.** Pick a build, a download and an agent, then click **Wait for All**.
-- **A place for files.** Drag a file to the notch and drag it out where you need it.
-- **Everything opens its source.** Click an agent, a download, a command, a song or a call, and Arrive brings you to the app it comes from.
-- **Your music.** Cover, time and buttons for Spotify, Apple Music, YouTube and more, with a wave that moves to the sound.
 - **Timers, alarms and a stopwatch**, always one click away.
 
 <img src="docs/images/readme/features.png" alt="Three views of Arrive: answering Claude with Allow or Deny, dropping a file on the notch, and controlling music" width="100%">
 
-It looks like part of macOS: a plain camera notch at rest, and Liquid Glass when it opens.
+## What it does
+
+You start an agent, a build or a download, then keep checking whether it's done. Arrive checks for you.
+
+1. **At rest**, it looks like the plain camera notch. A small sign shows that an agent is working.
+2. **When something finishes or needs you**, the notch grows for a moment and tells you.
+3. **When you point at it**, it opens and shows everything that's running.
+
+No notch on your Mac? Arrive works from the menu bar too.
 
 ## Install
 
-Paste this into Terminal:
+**1. Open Terminal** (press ⌘ Space, type `Terminal`, press Return).
+
+**2. Paste this line and press Return:**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/RahulAdyaa/arrive/main/get.sh | bash
+curl -fsSL https://raw.githubusercontent.com/RahulAdyaa/arrive-app/main/get.sh | bash
 ```
 
-It is made for macOS 14 or later, on Apple silicon or Intel. It needs no developer tools and no password. A window then shows the agents it found, and one click connects all of them. If something is left that only you can do, such as trusting Arrive in Codex, the window says what to click and notices when it’s done. Click the notch, or the menu bar icon on a Mac without one.
+**3. Connect your agents.** Arrive opens a window with the agents it found. One click connects them. If a step is left that only you can do, such as trusting Arrive in Codex, the window tells you what to click.
 
-- **Update:** paste the same line again. Your settings stay.
-- **Remove:** `curl -fsSL https://raw.githubusercontent.com/RahulAdyaa/arrive/main/get.sh | bash -s -- --uninstall`
-- **Read it first:** [get.sh](get.sh) is one short script. It downloads the app from [this project's latest release](https://github.com/RahulAdyaa/arrive/releases/latest).
+**4. Start a new agent session.** It appears in the notch.
 
-Arrive isn't checked by Apple, because that needs a paid developer account. If you download the zip in a browser, [macOS blocks the first start](docs/guide.md#if-you-download-the-zip-in-a-browser).
+You need macOS 14 or later, on Apple silicon or Intel. You don't need developer tools or a password. macOS may ask for permission when a feature first needs it.
 
-### Build it yourself
+| To | Do this |
+| --- | --- |
+| **Update** | Paste the same line again. Your settings stay. |
+| **Remove** | `curl -fsSL https://raw.githubusercontent.com/RahulAdyaa/arrive-app/main/get.sh \| bash -s -- --uninstall` |
+| **Read the script first** | [get.sh](get.sh) is short. It downloads the app from the [latest release](https://github.com/RahulAdyaa/arrive-app/releases/latest). |
 
-Building from source needs macOS 15.6 or later and Apple's free Command Line Tools, version 26 or later.
+Arrive isn't checked by Apple, because that needs a paid developer account. If you download the zip in a browser instead, [macOS blocks the first start](docs/guide.md#if-you-download-the-zip-in-a-browser).
+
+<details>
+<summary><b>Build it from source</b></summary>
+
+You need macOS 15.6 or later and Apple's free Command Line Tools, version 26 or later.
 
 ```sh
-git clone https://github.com/RahulAdyaa/arrive.git
-cd arrive
+git clone https://github.com/RahulAdyaa/arrive-app.git
+cd arrive-app
 ./install.sh
 ```
 
 To update, run `git pull` and `./install.sh` again. To remove Arrive, run `./install.sh --uninstall`.
 
-## Start with these
+</details>
 
-| I want to | Do this |
-| --- | --- |
-| See my AI agents | **⋯ → Set Up Arrive…** and follow what it says |
-| Answer Claude from the notch | Turn on **Answer Claude from the notch** in **⋯ → Connect Agents…** |
-| Keep a file | Drag it to the notch |
-| See my music | **⋯ → Show Music** |
-| See downloads | **⋯ → Show Downloads From Any Browser** |
-| Track a command | `./install.sh --command`, then `~/.local/bin/arrivectl run make` |
-
-The [guide](docs/guide.md) covers everything else, including GitHub Actions, Chrome and your own scripts.
+The [guide](docs/guide.md) covers every feature, including your own scripts, GitHub Actions and Chrome.
 
 ## Agents
 
@@ -81,15 +90,23 @@ The [guide](docs/guide.md) covers everything else, including GitHub Actions, Chr
 | Qwen Code, Gemini CLI, Copilot CLI, Kimi Code | The real tools with a made-up model, on Linux |
 | Antigravity, Qoder CLI, Droid, Kiro CLI, Cursor | **Only with samples from their docs** |
 
-Allow or Deny works with Claude only. Some agents can't say when they need you. [What each one can do](docs/compatibility.md#agents)
+Allow or Deny works with Claude only. Some agents can't say when they need you. [See what each one can do](docs/compatibility.md#agents).
 
 ## Private by design
 
 Everything stays on your Mac. Arrive has no account and no analytics, and it never answers an agent by itself. The app itself goes online only for the optional GitHub Actions watcher. [Read the details](docs/privacy.md).
 
-## Status
+## What's next
 
-Arrive is an early preview, tested on one Apple silicon MacBook with macOS 27.3. Some features are new and [haven't all been tried by hand](docs/guide.md#what-is-on-and-what-is-tested), and it hasn't run on [older versions of macOS or an Intel Mac](docs/compatibility.md#macs) yet.
+Arrive is an early preview. This is what's still to do:
+
+- [ ] Try the agents marked "only with samples" with the real tools
+- [ ] Test on macOS 14 and on more Macs
+- [ ] Test calls and downloads with more apps and browsers
+- [ ] Show iPhone calls in the notch
+- [ ] Update from inside the app, without Terminal
+
+Want to help? Try Arrive with your agent and [tell us what happened](https://github.com/RahulAdyaa/arrive-app/issues). Reports from agents and Macs we haven't tested help the most.
 
 ## Licence
 
