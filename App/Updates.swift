@@ -261,7 +261,7 @@ extension Updates {
 /// One line under the panel's heading, only while there is something to do.
 struct UpdateLine: View {
     @ObservedObject var updates: Updates
-    /// Whether there are files on the notch. Quitting lets go of them.
+    /// Whether there are files on the notch. Quitting clears them.
     var files = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.glass) private var glass
@@ -275,7 +275,7 @@ struct UpdateLine: View {
         }
     }
 
-    static let filesNote = "Files on the notch are let go; the originals stay where they are."
+    static let filesNote = "Updating clears the files on the notch. The originals stay."
 
     static func help(files: Bool) -> String {
         "Arrive closes for a few seconds and opens again. Your settings and timers stay." + (files ? " " + filesNote : "")

@@ -190,7 +190,7 @@ struct UpdatesTests {
                 NSHostingView(rootView: UpdateLine(updates: updates, files: files).frame(width: 328)).fittingSize.height
             }
             #expect(UpdateLine.help(files: true).hasSuffix(" " + UpdateLine.filesNote))
-            #expect(!UpdateLine.help(files: false).contains("Files"))
+            #expect(!UpdateLine.help(files: false).contains(UpdateLine.filesNote))
             #expect(UpdateLine.note(updates.state, files: true) == nil)
             await updates.check()
             #expect(UpdateLine.note(updates.state, files: true) == UpdateLine.filesNote)
