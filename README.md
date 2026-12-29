@@ -19,7 +19,7 @@ Arrive tells you when something finishes or needs you, so you can stay in the ap
 
 ## Features
 
-- **Your AI agents, live.** See what Claude, Codex and [eleven other agents](#agents) are working on, and which one needs you.
+- **Your AI agents, live.** See what Claude, Codex and [eleven other agents](#agents) are working on, and which one needs you. If you miss it, Arrive reminds you again.
 - **Answer from the notch.** Read Claude's full request and click Allow or Deny without switching apps. You turn this on in **⋯ → Connect Agents…**.
 - **Downloads from any browser.** Name, size, progress and time left, as far as the browser shares them with macOS. Tried with Chrome, Brave and Edge.
 - **One click to the source.** Click an agent, a download, a song or a call to open the app it comes from.
