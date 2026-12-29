@@ -24,6 +24,8 @@ public struct AgentPacket: Codable, Equatable, Sendable {
     public let command: String?
     /// The task is no longer on the list.
     public let removed: Bool?
+    /// The agent's app asked this itself, so nobody's task starts here.
+    public let own: Bool?
 
     public init(provider: AgentProvider, session: String, event: String, at: Date = .now,
                 owner: Int32 = 0, application: String? = nil, tty: String? = nil,
@@ -31,7 +33,8 @@ public struct AgentPacket: Codable, Equatable, Sendable {
                 helper: String? = nil, request: String? = nil, reason: String? = nil,
                 task: String? = nil, completed: Bool? = nil, turn: String? = nil,
                 applicationPID: Int32? = nil, conversation: String? = nil,
-                steps: AgentSteps? = nil, command: String? = nil, removed: Bool? = nil) {
+                steps: AgentSteps? = nil, command: String? = nil, removed: Bool? = nil,
+                own: Bool? = nil) {
         self.provider = provider
         self.session = session
         self.event = event
@@ -53,6 +56,7 @@ public struct AgentPacket: Codable, Equatable, Sendable {
         self.steps = steps
         self.command = command
         self.removed = removed
+        self.own = own
     }
 
     public static func events(for provider: AgentProvider) -> Set<String> { provider.info.events }
@@ -123,6 +127,20 @@ public struct AgentPacket: Codable, Equatable, Sendable {
         return madeUp.contains { matches(name, $0) } ? nil : name
     }
 
+    /// Codex's app asks for a suggested next message as if a person had, and
+    /// marks that only in the words. Someone who quotes them later in a prompt
+    /// still has a task.
+    private static func isCodexsOwn(_ prompt: Any?) -> Bool {
+        (prompt as? String)?.prefix(200).drop(while: \.isWhitespace).hasPrefix("This is an app-generated request") == true
+    }
+
+    /// Codex tidies its own memory in these folders, also as if somebody asked.
+    private static func isCodexsMemory(_ path: Any?) -> Bool {
+        guard let path = path as? String, path.utf8.count < 4096 else { return false }
+        let parts = path.split(separator: "/")
+        return zip(parts, parts.dropFirst()).contains { $0 == ".codex" && ["memories", "memories_v2"].contains($1) }
+    }
+
     var valid: Bool {
         guard Self.events(for: provider).contains(event),
               Self.identifier(session) != nil, owner >= 0,
@@ -134,6 +152,7 @@ public struct AgentPacket: Codable, Equatable, Sendable {
               conversation.map({ provider == .claude && application == Self.claudeApp && Self.isConversation($0) }) ?? true,
               steps?.valid ?? true,
               command.map({ tool.map(AgentCommand.tools.contains) == true && AgentCommand.valid($0) }) ?? true,
+              own.map({ $0 && provider == .codex && event == "UserPromptSubmit" && title == nil }) ?? true,
               tty.map(AgentOrigin.isTTY) ?? true else { return false }
         return true
     }
@@ -146,6 +165,8 @@ public struct AgentPacket: Codable, Equatable, Sendable {
         // Older versions of Codex report their own reviewer as the chat's next
         // turn, which never ends. https://github.com/openai/codex/issues/40802
         if provider == .codex, hook["model"] as? String == "codex-auto-review" { return nil }
+        if provider == .codex, isCodexsMemory(hook["cwd"]) { return nil }
+        let own = provider == .codex && event == "UserPromptSubmit" && isCodexsOwn(hook["prompt"])
         let helper = identifier(hook["agent_id"])
         // Dropping a malformed helper ID must never turn it into a parent turn.
         if let value = hook["agent_id"], !(value is NSNull), helper == nil { return nil }
@@ -160,7 +181,7 @@ public struct AgentPacket: Codable, Equatable, Sendable {
         let steps = event == "PostToolUse" && helper == nil ? AgentProgress.steps(hook["tool_name"] as? String, input) : nil
         let command = event == "PreToolUse" && tool.map(AgentCommand.tools.contains) == true ? AgentCommand.name(input) : nil
         var title: String?
-        if helper == nil {
+        if helper == nil, !own {
             // A notification's title is about itself, not the session.
             title = label((hook["session_title"] ?? (event == "Notification" ? nil : hook["title"])) as? String)
             if title == nil, ["UserPromptSubmit", "Working"].contains(event), let prompt = hook["prompt"] as? String {
@@ -175,7 +196,8 @@ public struct AgentPacket: Codable, Equatable, Sendable {
                           turn: identifier(hook["turn_id"] ?? hook["prompt_id"] ?? hook["turnId"]),
                           applicationPID: origin.applicationPID, conversation: origin.conversation,
                           steps: steps, command: command,
-                          removed: isTask && task != nil && input?["status"] as? String == "deleted" ? true : nil)
+                          removed: isTask && task != nil && input?["status"] as? String == "deleted" ? true : nil,
+                          own: own ? true : nil)
         return packet.valid ? packet : nil
     }
 }

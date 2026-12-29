@@ -30,6 +30,32 @@ struct NewAgentPacketTests {
         #expect(packet(.codex, #"{"model":"made-up",\#(prompt)}"#)?.turn == "t2")
     }
 
+    /// Its app asks for a suggested next message through the same hook.
+    /// https://github.com/thedotmack/claude-mem/issues/4811
+    @Test func codexsOwnRequestsAreNobodysTask() throws {
+        func prompt(_ text: String, _ provider: AgentProvider = .codex) -> AgentPacket? {
+            packet(provider, #"{"hook_event_name":"UserPromptSubmit","turn_id":"t2","prompt":"\#(text)",\#(Self.base)}"#)
+        }
+        let words = "This is an app-generated request for a suggested next user message. The user did not write this message."
+        let own = try #require(prompt("\\n " + words))
+        #expect(own.own == true && own.title == nil && own.turn == "t2" && own.valid)
+        #expect(prompt(words, .qwen)?.own == nil)
+        #expect(prompt("Why does it say: " + words)?.own == nil)
+        #expect(prompt("Fix it")?.own == nil && prompt("Fix it")?.title == "Fix it")
+    }
+
+    @Test func codexsMemoryIsNobodysTask() {
+        func at(_ folder: String, _ event: String = "UserPromptSubmit") -> AgentPacket? {
+            packet(.codex, #"{"hook_event_name":"\#(event)","session_id":"s1","cwd":"\#(folder)","prompt":"Made up"}"#)
+        }
+        for folder in ["/Users/me/.codex/memories", "/Users/me/.codex/memories_v2/a"] {
+            #expect(at(folder) == nil && at(folder, "PreToolUse") == nil && at(folder, "Stop") == nil)
+        }
+        for folder in ["/Users/me/.codex", "/Users/me/.codex/memories_old", "/Users/me/.codex/worktrees/a/acme", "/Users/me/memories"] {
+            #expect(at(folder)?.event == "UserPromptSubmit")
+        }
+    }
+
     /// Kiro gives the prompt only in the environment, which Arrive doesn't read.
     @Test func kirosPromptHasNoName() throws {
         let row = try #require(packet(.kiro, #"{"hook_event_name":"userPromptSubmit",\#(Self.base)}"#))

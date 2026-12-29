@@ -51,6 +51,38 @@ struct AgentTrackerTests {
         reply([session: .init(sessionId: session, status: status, waitingFor: reason)])
     }
 
+    /// Codex's app asks for a suggested next message, in a chat of its own or
+    /// in the one it is about.
+    @Test func whatCodexAsksItselfIsNeverARow() {
+        func own(_ session: String) {
+            tracker.receive(.init(provider: .codex, session: session, event: "UserPromptSubmit", at: input.time,
+                                  owner: 44, turn: "own", own: true))
+        }
+        own("other")
+        send("PreToolUse", session: "other", tool: "Read", turn: "own")
+        send("Stop", session: "other", turn: "own")
+        send("Stop", session: "other")
+        #expect(tracker.rows.isEmpty)
+
+        send("UserPromptSubmit", turn: "a")
+        advance(1)
+        own("main")
+        #expect(tracker.rows.first?.state == .working && tracker.rows.first?.title == "Fix it")
+        send("Stop", turn: "own")
+        #expect(tracker.rows.first?.state == .working)
+        send("Stop", turn: "a")
+        advance(1)
+        own("main")
+        send("PreToolUse", tool: "Read", turn: "own")
+        send("Stop", turn: "own")
+        #expect(tracker.rows.map(\.state) == [.finished] && input.alerts.isEmpty)
+        send("UserPromptSubmit", turn: "b")
+        #expect(tracker.rows.map(\.state) == [.working])
+        // A chat that starts with one can still get a real task.
+        send("UserPromptSubmit", session: "other", turn: "c")
+        #expect(tracker.rows.count == 2)
+    }
+
     @Test func codexQuestionClearsOnAnswerAndAutoDenialDoesNotAlert() {
         send("UserPromptSubmit", turn: "a")
         send("PermissionRequest", tool: "exec_command", request: "one")

@@ -330,6 +330,9 @@ final class AgentTracker {
     }
 
     private var sessions: [String: Session] = [:]
+    /// The latest turn of each chat that Codex's app asked for itself. What
+    /// follows in it says nothing about that, not even its end.
+    private var ownTurns: [String: String] = [:]
     /// Codex chats that answer their own requests ("Approve for me"). Codex
     /// tells hooks about a request before it decides who answers, and never
     /// who does. If one ends while nobody was in Codex, it was Codex. Then the
@@ -386,6 +389,14 @@ final class AgentTracker {
         let id = e.provider.rawValue + ":" + e.session
         let scope = e.helper ?? ""
         let parent = scope.isEmpty
+        if e.own == true {
+            if ownTurns.count >= 256 { ownTurns.removeAll() }
+            ownTurns[id] = e.turn ?? ""
+            return
+        }
+        // Without a turn it can only be told apart where there is no task.
+        if let own = ownTurns[id], e.event != "UserPromptSubmit",
+           e.turn.map({ $0 == own }) ?? (sessions[id] == nil) { return }
         let reason = waitReason(e)
         guard e.event != "SessionStart", e.event != "Notification" || reason != nil ||
               e.reason == "idle_prompt" || e.reason == "auth_success"
@@ -599,7 +610,7 @@ final class AgentTracker {
 
     func disconnect(_ provider: AgentProvider) {
         sessions = sessions.filter { $0.value.provider != provider }
-        if provider == .codex { answersItself.removeAll() }
+        if provider == .codex { answersItself.removeAll(); ownTurns.removeAll() }
         if provider == .claude { lookup = nil }
         tick()
     }
