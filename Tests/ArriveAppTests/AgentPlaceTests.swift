@@ -122,7 +122,7 @@ struct AgentPlaceTests {
         // Also in the next turn, long after this one's row has gone.
         codex.send("Stop")
         #expect(codex.sign == nil)
-        codex.pass(61)
+        codex.pass(3_601)
         #expect(codex.tracker.rows.isEmpty)
         codex.turn = 1
         codex.send("UserPromptSubmit")

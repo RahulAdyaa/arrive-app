@@ -65,6 +65,14 @@ struct NotchEvent: Equatable {
                   key: row.groupKey, agentID: row.id, provider: row.provider, canOpenAgent: row.canOpen)
     }
 
+    /// Nobody has looked at these yet. Newest first.
+    init?(unseen rows: [AgentRow]) {
+        guard let row = rows.first(where: \.canOpen) ?? rows.first else { return nil }
+        self.init(kind: .agentFinished, title: rows.count == 1 ? row.name : "\(rows.count) agents finished",
+                  subtitle: rows.count == 1 ? row.caption(row.detail) : row.name,
+                  key: row.groupKey, agentID: row.id, provider: row.provider, canOpenAgent: row.canOpen)
+    }
+
     /// After a click that could only bring the app forward: which chat it was.
     init?(lookFor row: AgentRow) {
         guard let app = row.opensOnly, row.application != nil, row.title != nil || row.project != nil else { return nil }

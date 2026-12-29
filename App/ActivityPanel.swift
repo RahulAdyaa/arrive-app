@@ -322,6 +322,8 @@ struct ActivityPanel: View {
                 Toggle("Prevent Idle Sleep for Jobs and Timers", isOn: Binding(get: { model.keepAwake }, set: { _ in model.toggleAwake() }))
                 Toggle("Notifications", isOn: Binding(get: { model.notificationsOn }, set: { _ in model.toggleNotifications() }))
                 Toggle("Agent Sounds", isOn: Binding(get: { model.agents.sounds }, set: { _ in model.agents.toggleSounds() }))
+                Toggle("Remind Me Again", isOn: Binding(get: { model.agents.reminds }, set: { _ in model.agents.toggleReminders() }))
+                    .help("Calls again when an agent still waits for you, or has finished and you haven’t looked.")
                 Toggle("Show Agent Titles", isOn: Binding(get: { model.agents.titles }, set: { _ in model.agents.toggleTitles() }))
                 Button("Set Up Arrive…") { model.onSetup?() }
                 Button("Connect Agents…") { showAgents = true }

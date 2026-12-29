@@ -152,12 +152,12 @@ import Testing
         #expect(row?.state == .waiting && row?.detail == "Asked for approval 7 min ago" && row?.saysWhen == true)
         // Nor does it end after an hour.
         later(7_200)
-        #expect(row?.state == .waiting && row?.detail == "Asked for approval 127 min ago" && alerts == 1)
+        #expect(row?.state == .waiting && row?.detail == "Asked for approval 127 min ago" && alerts == 3, "Two reminders, one for each late look")
         visit()
         later(100)
         #expect(row?.state == .waiting)
         later(30)
-        #expect(row?.state == .quiet && row?.detail == "Asked for approval 129 min ago" && alerts == 1)
+        #expect(row?.state == .quiet && row?.detail == "Asked for approval 129 min ago" && alerts == 3)
         later(3_600)
         #expect(row?.state == .stopped)
     }

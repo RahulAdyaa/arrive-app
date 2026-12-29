@@ -139,7 +139,7 @@ A row says **Working** only after a real event has arrived. If you close the win
 
 If an agent keeps a to-do list, its row says "3 of 7 steps" with a small ring. Arrive counts the entries and never receives their text. Kiro and Antigravity don’t send such a list. A command that hasn’t ended after a minute shows as "Command not finished: npm install". It may be waiting for you, or just take long. Arrive can’t tell.
 
-Hover for the three most relevant sessions. Click Arrive for all of them. If the app that needs you is already in front, you’ll see just the amber mark. **Agent Sounds** and **Show Agent Titles** are independent switches.
+Hover for the three most relevant sessions. Click Arrive for all of them. If the app that needs you is already in front, you’ll see just the amber mark. If you miss an alert, Arrive calls again: after 5, 15, 30 and 60 minutes while an agent waits for you, and after 5 and 30 minutes for a result you haven’t looked at. **Agent Sounds**, **Remind Me Again** and **Show Agent Titles** are independent switches.
 
 When Arrive can identify the host app, **Open** takes you back to answer there. In the Claude and Codex apps, a click on a row or **Open** leads to that conversation. A terminal may ask for Automation access to select the tab. Opening a Codex wait clears its mark without answering the request. Desktop hook delivery is still being tested.
 

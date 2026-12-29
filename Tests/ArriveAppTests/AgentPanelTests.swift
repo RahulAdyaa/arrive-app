@@ -61,6 +61,7 @@ struct AgentPanelTests {
             hub.chime = { chimes += 1 }
             hub.onEvent = { events.append($0) }
             hub.isFrontmost = { _ in false }
+            hub.lastInput = { .distantPast }
             hub.jump = { jumps.append($0.session); return true }
             @MainActor func send(_ session: String, _ event: String) {
                 hub.receive(.init(provider: .codex, session: session, event: event, at: clock.now,
@@ -109,7 +110,7 @@ struct AgentPanelTests {
         }
     }
 
-    @Test func silentClaudeReminderCannotStretchOrRetargetAnOlderCodexWait() throws {
+    @Test func aReminderCannotStretchOrRetargetAnOlderWaitThatWasSeen() throws {
         try profile { defaults in
             final class Clock { var now = Date() }
             let clock = Clock()
@@ -117,9 +118,10 @@ struct AgentPanelTests {
                                        list: { _, reply in reply(nil) })
             let hub = AgentHub(defaults: defaults, tracker: tracker)
             defer { hub.stop() }
-            var events: [NotchEvent] = []
+            var events: [NotchEvent] = [], inCodex = false
             hub.chime = {}
-            hub.isFrontmost = { _ in false }
+            hub.isFrontmost = { inCodex && $0.provider == .codex }
+            hub.lastInput = { clock.now }
             hub.onEvent = { events.append($0) }
             @MainActor func advance(_ duration: Double) {
                 clock.now.addTimeInterval(duration)
@@ -132,6 +134,9 @@ struct AgentPanelTests {
                 advance(0.1)
             }
             #expect(events.last?.title == "2 agents need you")
+            inCodex = true
+            advance(1)
+            inCodex = false
             advance(301)
             #expect(events.count == 3 && events.last?.agentID == "claude:A")
             #expect(hub.alertRows.map(\.id) == ["claude:A"])

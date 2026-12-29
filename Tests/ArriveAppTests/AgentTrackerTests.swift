@@ -448,8 +448,11 @@ struct AgentTrackerTests {
         input.requests.removeFirst()
         missing([:])
         #expect(tracker.rows.first?.state == .waiting)
+        // Without its list and without a known app, nobody can tell whether it
+        // still waits. The mark stays, but it doesn't call again.
+        tracker.lastInput = { [input] in input.time }
         advance(301)
-        #expect(input.alerts.count == 2 && input.alerts.last?.1 == false)
+        #expect(input.alerts.count == 1 && tracker.rows.first?.state == .waiting)
         send("PermissionDenied", .claude, tool: "Bash")
         #expect(tracker.rows.first?.state == .working)
     }

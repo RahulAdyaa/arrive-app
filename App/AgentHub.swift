@@ -26,6 +26,7 @@ final class AgentHub {
     private(set) var enabled: Set<AgentProvider>
     private(set) var titles: Bool
     private(set) var sounds: Bool
+    private(set) var reminds: Bool
     private(set) var busy = false
     private(set) var issue: String?
     /// While setup connects several, one after another.
@@ -54,7 +55,7 @@ final class AgentHub {
     /// Asked to quit, but it didn't.
     var stayedOpen: Set<AgentProvider> = []
     private var lastChime: ContinuousClock.Instant?
-    // A silent reminder may refresh in place. Never retarget it to a
+    // A reminder may refresh in place. Never retarget it to a
     // different session (in particular, a long-running Codex command).
     private var reminderIDs: Set<String>?
     private var stopped = false
@@ -75,6 +76,7 @@ final class AgentHub {
         self.tracker = tracker ?? AgentTracker()
         self.connection = connection
         sounds = defaults.object(forKey: "agentSounds") as? Bool ?? true
+        reminds = defaults.object(forKey: "agentReminders") as? Bool ?? true
         titles = defaults.object(forKey: "agentTitles") as? Bool ?? true
         enabled = Set((defaults.stringArray(forKey: "agentProviders") ?? []).compactMap(AgentProvider.init(rawValue:)))
         answering = Set((defaults.stringArray(forKey: "agentAnswerProviders") ?? [])
@@ -106,17 +108,27 @@ final class AgentHub {
             // An older background wait must not cause a fresh foreground
             // request to chime. Keep all rows and the resting mark visible.
             guard let self else { return }
-            let eligible = self.waiting.filter { !self.isFrontmost($0) }
+            // The tracker knows whether somebody has been there since.
+            let eligible = isNew ? self.waiting.filter { !self.isFrontmost($0) } : self.waiting
             let ids = Set(triggers.map(\.id))
             let due = eligible.filter { ids.contains($0.id) }
             guard !due.isEmpty, let event = NotchEvent(waiting: isNew ? eligible : due) else { return }
             self.reminderIDs = isNew ? nil : ids
-            if isNew, self.sounds, self.lastChime.map({ $0.duration(to: .now) >= .milliseconds(300) }) ?? true {
-                self.lastChime = .now
-                self.chime()
-            }
+            self.chimeOnce()
             self.onEvent?(event)
         }
+        self.tracker.onUnseen = { [weak self] rows in
+            guard let self, let event = NotchEvent(unseen: rows.map(self.shown)) else { return }
+            self.chimeOnce()
+            self.onEvent?(event)
+        }
+        self.tracker.setReminds(reminds)
+    }
+
+    private func chimeOnce() {
+        guard sounds, lastChime.map({ $0.duration(to: .now) >= .milliseconds(300) }) ?? true else { return }
+        lastChime = .now
+        chime()
     }
 
     var rows: [AgentRow] {
@@ -136,7 +148,7 @@ final class AgentHub {
 
     var waiting: [AgentRow] { rows.filter { $0.state == .waiting } }
     var alertRows: [AgentRow] {
-        waiting.filter { reminderIDs?.contains($0.id) != false && !isFrontmost($0) }
+        waiting.filter { row in reminderIDs.map { $0.contains(row.id) } ?? !isFrontmost(row) }
     }
 
     func start(_ paths: HubPaths) {
@@ -217,7 +229,7 @@ final class AgentHub {
     }
 
     func hostLeftForeground(pid: Int32, bundle: String?, launched: Date?) {
-        guard !stopped, enabled.contains(where: { $0 == .codex || $0.info.quietLimit != nil }) else { return }
+        guard !stopped, !enabled.isEmpty else { return }
         tracker.hostLeftForeground {
             AgentOpen.matches($0, pid: pid, bundle: bundle, launched: launched)
         }
@@ -477,6 +489,13 @@ final class AgentHub {
     func toggleSounds() {
         sounds.toggle()
         defaults.set(sounds, forKey: "agentSounds")
+        onChange?()
+    }
+
+    func toggleReminders() {
+        reminds.toggle()
+        defaults.set(reminds, forKey: "agentReminders")
+        tracker.setReminds(reminds)
         onChange?()
     }
 

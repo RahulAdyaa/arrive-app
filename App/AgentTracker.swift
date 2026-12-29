@@ -50,6 +50,20 @@ struct AgentRow: Equatable, Identifiable, Sendable {
     }
 }
 
+/// When to call again for something that was missed, in seconds after it.
+enum Reminder {
+    static let waiting: [TimeInterval] = [300, 900, 1_800, 3_600]
+    static let finished: [TimeInterval] = [300, 1_800]
+
+    static func first(_ times: [TimeInterval], from start: Date) -> Date? { times.first.map(start.addingTimeInterval) }
+
+    /// Never sooner than five minutes after the last one, which can be late
+    /// when nobody was there.
+    static func next(_ times: [TimeInterval], from start: Date, at now: Date) -> Date? {
+        times.first { $0 >= now.timeIntervalSince(start) + 299 }.map(start.addingTimeInterval)
+    }
+}
+
 @MainActor
 final class AgentTracker {
     var onChange: (() -> Void)?
@@ -57,6 +71,10 @@ final class AgentTracker {
     var onTick: (() -> Void)?
     var onAttention: (([AgentRow], Bool) -> Void)?
     var onFinished: ((AgentRow) -> Void)?
+    /// Finished a while ago, and nobody has looked yet. Newest first.
+    var onUnseen: (([AgentRow]) -> Void)?
+    /// Whether to call again for what was missed.
+    private(set) var reminds = true
     var isGrouped: (ActivityKey) -> Bool = { _ in false }
     /// Whether the app with this agent is in front.
     var isInFront: (AgentRow) -> Bool = { _ in false }
@@ -89,6 +107,8 @@ final class AgentTracker {
         var reason: String
         var confirmed = false
         var listedBusy = false
+        /// Claude's own list said last that this still waits.
+        var listed = false
         var opened = false
         var seenInFront: Date?
         /// The latest request, if the agent can't tell several apart.
@@ -112,7 +132,8 @@ final class AgentTracker {
             }
         }
         var notified = false
-        var reminded = false
+        /// When to call again if it still waits then.
+        var remindAt: Date?
         var baseline: Set<Int32>?
         var prior: Set<Int32> = []
         var priorAt = Date.distantPast
@@ -122,6 +143,7 @@ final class AgentTracker {
             tool = e.tool
             since = e.at
             askedAt = e.at
+            remindAt = Reminder.first(Reminder.waiting, from: e.at)
             isNotice = e.event == "Notification"
             self.reason = reason
         }
@@ -174,6 +196,9 @@ final class AgentTracker {
         var nextCheck = Date.distantPast
         /// A request that nobody was there to answer has just ended.
         var endedAlone = false
+        /// Finished after more than a minute, and nobody has looked at its app.
+        var unseen = false
+        var remindAt: Date?
 
         init(_ e: AgentPacket, id: String, birth: UInt64?, groupKey: ActivityKey) {
             self.groupKey = groupKey
@@ -313,7 +338,9 @@ final class AgentTracker {
                 if let steps { parts.append("\(steps.done) of \(steps.total) steps") }
                 if !helpers.isEmpty { parts.append("\(helpers.count) helper" + (helpers.count == 1 ? "" : "s")) }
                 detail = parts.joined(separator: " · ")
-            case .finished: detail = "Finished"
+            case .finished:
+                let minutes = Int(now.timeIntervalSince(stoppedAt ?? now) / 60)
+                detail = minutes >= 2 ? "Finished \(minutes) min ago" : "Finished"
             case .failed: detail = "Failed"
             case .stopped: detail = "Stopped"
             case .quiet: detail = asked ?? "No news for \(quiet) min"
@@ -346,6 +373,7 @@ final class AgentTracker {
     private var nextList = Date.distantPast
     private var sleeping = false
     private var alertAt: Date?
+    private var remindedAt: Date?
     private let automatic: Bool
     private let now: () -> Date
     private let birth: (Int32) -> UInt64?
@@ -373,7 +401,8 @@ final class AgentTracker {
     /// first visit for each live unnamed wait, never an app history.
     func hostLeftForeground(matching matches: (AgentRow) -> Bool) {
         let time = now()
-        for s in sessions.values where s.provider.info.quietLimit != nil && !s.waits.isEmpty && matches(s.row(at: time)) {
+        for s in sessions.values where s.unseen && matches(s.row(at: time)) { see(s, lastInput: lastInput()) }
+        for s in sessions.values where !s.waits.isEmpty && matches(s.row(at: time)) {
             s.look(inFront: true, lastInput: lastInput(), at: time)
             s.look(inFront: false, lastInput: lastInput(), at: time)
         }
@@ -551,16 +580,41 @@ final class AgentTracker {
             }
         }
         if s.owner > 1 && s.birth == nil && s.stoppedAt == nil { s.end(.stopped, at: e.at) }
+        let done = s.ended == .finished && s.stoppedAt != nil && e.at.timeIntervalSince(s.start) > 60
+        // A wait group tells about its own members.
+        if done, reminds, s.knowsApp, !isGrouped(s.groupKey) {
+            s.unseen = true
+            s.remindAt = Reminder.first(Reminder.finished, from: e.at)
+        }
         tick()
-        if !sleeping, s.ended == .finished, s.stoppedAt != nil,
-           e.at.timeIntervalSince(s.start) > 60, !rows.contains(where: { $0.state == .waiting }) {
+        if !sleeping, done, !rows.contains(where: { $0.state == .waiting }) {
             onFinished?(s.row(at: now()))
         }
+    }
+
+    /// Somebody touched the Mac with the agent's app in front. That may be
+    /// another chat, but only the app itself knows which one is open.
+    private func see(_ s: Session, lastInput: Date) {
+        if let end = s.stoppedAt, lastInput > end { s.unseen = false }
+    }
+
+    /// Switched off, nothing stays in the list for longer. Switched on, what
+    /// has waited for long doesn't call at once.
+    func setReminds(_ on: Bool) {
+        guard on != reminds else { return }
+        reminds = on
+        let time = now()
+        for s in sessions.values {
+            if !on { s.unseen = false }
+            for wait in s.waits.values where on { wait.remindAt = Reminder.next(Reminder.waiting, from: wait.since, at: time) }
+        }
+        tick()
     }
 
     /// Visiting some agents' wait only acknowledges Arrive's mark. We have
     /// no evidence of the user's decision until the next matching tool event.
     func didOpen(_ row: AgentRow) {
+        if let finished = sessions[row.id], finished.unseen { finished.unseen = false; tick() }
         guard row.provider.info.openingAnswers, let session = sessions[row.id],
               session.waits.values.contains(where: \.needsAttention) else { return }
         for wait in session.waits.values where wait.needsAttention {
@@ -661,14 +715,15 @@ final class AgentTracker {
         timer = nil
         let time = now()
         var checkClaude = false
-        for s in sessions.values where s.provider.info.quietLimit != nil && s.waits.values.contains(where: { $0.visited == nil }) {
+        for s in sessions.values where s.unseen && isInFront(s.row(at: time)) { see(s, lastInput: lastInput()) }
+        for s in sessions.values where s.waits.values.contains(where: { $0.visited == nil }) {
             s.look(inFront: isInFront(s.row(at: time)), lastInput: lastInput(), at: time)
         }
         if time >= nextOwnerCheck {
             nextOwnerCheck = time.addingTimeInterval(1)
             for s in sessions.values {
                 if let end = s.stoppedAt {
-                    if time.timeIntervalSince(end) >= 60 { sessions[s.id] = nil }
+                    if time.timeIntervalSince(end) >= (s.unseen ? 3_600 : 60) { sessions[s.id] = nil }
                 } else if s.birth == nil && time.timeIntervalSince(s.last) >= 600 {
                     // Without an owner we can't claim either liveness or exit.
                     sessions[s.id] = nil
@@ -721,22 +776,27 @@ final class AgentTracker {
         let fresh = sessions.values.flatMap { session in
             session.waits.values.filter { $0.needsAttention && !$0.notified }.map { (session.id, $0) }
         }
-        let reminders = sessions.values.filter { $0.provider == .claude }.flatMap { session in
-            session.waits.values.filter {
-                $0.needsAttention && !$0.reminded && time.timeIntervalSince($0.since) >= 300
-            }.map { (session.id, $0) }
-        }
+        let (reminders, unseen) = missed(ordered, at: time)
         if fresh.isEmpty { alertAt = nil }
         else if alertAt == nil { alertAt = time.addingTimeInterval(0.08) }
         if let alertAt, alertAt > time {
             delay = min(delay, alertAt.timeIntervalSince(time))
         } else if !fresh.isEmpty || !reminders.isEmpty {
             fresh.forEach { $0.1.notified = true }
-            reminders.forEach { $0.1.reminded = true }
+            reminders.forEach { $0.1.remindAt = Reminder.next(Reminder.waiting, from: $0.1.since, at: time) }
             alertAt = nil
             let triggers = Set((fresh.isEmpty ? reminders : fresh).map { $0.0 })
+            if !reminders.isEmpty { remindedAt = time }
             onAttention?(ordered.filter { triggers.contains($0.id) }, !fresh.isEmpty)
         }
+        if !unseen.isEmpty {
+            remindedAt = time
+            for s in unseen { s.remindAt = s.stoppedAt.flatMap { Reminder.next(Reminder.finished, from: $0, at: time) } }
+            onUnseen?(unseen.map { $0.row(at: time) })
+        }
+        // Only finished turns are left, some for an hour. Leaving their app is
+        // heard at once, so looking now and then is enough.
+        if sessions.values.allSatisfy({ $0.stoppedAt != nil }) { delay = 5 }
         if automatic && !sessions.isEmpty {
             timer = Task { [weak self] in
                 do { try await Task.sleep(for: .seconds(max(0.01, delay))) } catch { return }
@@ -745,6 +805,30 @@ final class AgentTracker {
             }
         }
         if checkClaude && lookup == nil && time >= nextList { refresh(at: time) }
+    }
+
+    /// What to call again for now. One call for all that is due within a
+    /// minute, and none for five minutes after that.
+    private func missed(_ ordered: [AgentRow], at time: Date) -> (waits: [(String, Wait)], finished: [Session]) {
+        guard reminds, remindedAt.map({ time.timeIntervalSince($0) >= 299 }) != false else { return ([], []) }
+        let calling = Set(ordered.filter { $0.state == .waiting }.map(\.id))
+        let waits = sessions.values.filter { calling.contains($0.id) }.flatMap { session in
+            session.waits.values.filter { wait in
+                // Claude itself lists what still waits. Where nobody can be
+                // asked, a visit to the app may have been the answer.
+                wait.needsAttention && wait.notified && wait.remindAt != nil &&
+                    (session.provider == .claude && wait.listed ||
+                        session.knowsApp && wait.visited == nil && wait.seenInFront == nil)
+            }.map { (session.id, $0) }
+        }
+        let finished = calling.isEmpty ? sessions.values.filter { $0.unseen && $0.remindAt != nil } : []
+        guard (waits.compactMap(\.1.remindAt) + finished.compactMap(\.remindAt)).contains(where: { $0 <= time }),
+              // Nobody hears it in an empty room. It waits until somebody is back.
+              time.timeIntervalSince(lastInput()) <= 120 else { return ([], []) }
+        let soon = time.addingTimeInterval(60)
+        return (waits.filter { $0.1.remindAt.map { $0 <= soon } == true },
+                finished.filter { $0.remindAt.map { $0 <= soon } == true }
+                    .sorted { ($0.stoppedAt ?? time) > ($1.stoppedAt ?? time) })
     }
 
     private func publish(_ ordered: [AgentRow]) {
@@ -809,6 +893,7 @@ final class AgentTracker {
                         // New work from another tool is stronger evidence.
                         if sample.parallelCheck != nil { s.waits[key] = nil }
                         wait.listedBusy = false
+                        wait.listed = false
                         continue
                     }
                     guard entry.status == "waiting" else {
@@ -820,6 +905,7 @@ final class AgentTracker {
                         continue
                     }
                     wait.listedBusy = false
+                    wait.listed = true
                     wait.parallelCheck = nil
                     switch entry.waitingFor {
                     case "input needed": wait.reason = "Has a question"
