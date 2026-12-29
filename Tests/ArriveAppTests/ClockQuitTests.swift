@@ -28,6 +28,19 @@ struct ClockQuitTests {
         #expect(prompts == 0)
     }
 
+    @Test func anUpdateQuitsWithoutAskingButThePersonIsAsked() {
+        var prompts = 0
+        func reply(_ current: NSAppleEventDescriptor?) -> NSApplication.TerminateReply {
+            ArriveDelegate.terminationReply(for: current, warning: "Pending", updating: true) { _ in
+                prompts += 1
+                return false
+            }
+        }
+        #expect(reply(event(nil)) == .terminateNow && prompts == 0)
+        #expect(reply(nil) == .terminateCancel && prompts == 1, "⌘Q while Arrive downloads")
+        #expect(reply(event(nil, id: kAEOpenDocuments)) == .terminateCancel && prompts == 2)
+    }
+
     @Test func ordinaryQuitHonorsBothChoicesAndOnlyAsksOnce() {
         let events: [NSAppleEventDescriptor?] = [
             nil, event(nil), event(.init(enumCode: kAEQuitAll)), event(.init(string: "unknown")),

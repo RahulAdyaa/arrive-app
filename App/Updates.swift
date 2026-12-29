@@ -55,8 +55,9 @@ final class Updates: ObservableObject {
     static let day: TimeInterval = 24 * 3600
 
     @Published private(set) var state = State.none { didSet { if state != oldValue { onChange?() } } }
-    @Published private(set) var isOn: Bool
-    @Published private(set) var checking = false
+    // The menu that shows these is drawn again only after onChange.
+    @Published private(set) var isOn: Bool { didSet { onChange?() } }
+    @Published private(set) var checking = false { didSet { onChange?() } }
     /// Nil in a copy that the script wouldn't replace, such as a test build.
     @Published private(set) var current: AppVersion?
     var onChange: (() -> Void)?
@@ -86,7 +87,7 @@ final class Updates: ObservableObject {
 
     static var bundled: AppVersion? {
         guard isInstalled(Bundle.main.bundleURL), Bundle.main.url(forResource: "get", withExtension: "sh") != nil else { return nil }
-        return (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String).flatMap(AppVersion.init)
+        return (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String).flatMap { AppVersion($0) }
     }
 
     /// Returns what to say about an update that was started before this launch.
@@ -103,7 +104,7 @@ final class Updates: ObservableObject {
         return wanted.map { version >= $0 ? "Arrive is up to date. This is \(version)." : "The update didn’t start, so Arrive \(version) is back." }
     }
 
-    private func saved(_ key: String) -> AppVersion? { defaults.string(forKey: key).flatMap(AppVersion.init) }
+    private func saved(_ key: String) -> AppVersion? { defaults.string(forKey: key).flatMap { AppVersion($0) } }
 
     func stop() {
         loop?.cancel()
@@ -143,10 +144,12 @@ final class Updates: ObservableObject {
         checking = true
         defer { checking = false }
         guard let latest = try? await tools.latest() else {
-            if asked { onNotice?("Couldn’t ask GitHub for a new version. Try again later.") }
+            if asked, !isInstalling { onNotice?("Couldn’t ask GitHub for a new version. Try again later.") }
             return false
         }
         defaults.set(now(), forKey: "updateCheck")
+        // Update was clicked while GitHub was answering.
+        guard !isInstalling else { return true }
         guard latest > current else {
             state = .none
             defaults.removeObject(forKey: "updateReady")

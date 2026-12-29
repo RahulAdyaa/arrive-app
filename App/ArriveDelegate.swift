@@ -211,10 +211,8 @@ final class ArriveDelegate: NSObject, NSApplicationDelegate, UNUserNotificationC
     @objc private func quit() { NSApp.terminate(nil) }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        // The person clicked Update, and the new Arrive restores the timers.
-        if model.updates.isInstalling { return .terminateNow }
-        return Self.terminationReply(for: NSAppleEventManager.shared().currentAppleEvent,
-                              warning: model.quitWarning) { warning in
+        Self.terminationReply(for: NSAppleEventManager.shared().currentAppleEvent,
+                              warning: model.quitWarning, updating: model.updates.isInstalling) { warning in
             sender.activate()
             let alert = NSAlert()
             alert.messageText = "Quit Arrive?"
@@ -225,9 +223,13 @@ final class ArriveDelegate: NSObject, NSApplicationDelegate, UNUserNotificationC
         }
     }
 
-    static func terminationReply(for event: NSAppleEventDescriptor?, warning: String?,
+    static func terminationReply(for event: NSAppleEventDescriptor?, warning: String?, updating: Bool = false,
                                  confirm: (String) -> Bool) -> NSApplication.TerminateReply {
         guard let warning else { return .terminateNow }
+        // The update asks with an event, and the new Arrive restores the clocks.
+        // The person's own ⌘Q has none. A download can still fail after that,
+        // and then no new Arrive opens.
+        if updating, event?.eventClass == kCoreEventClass, event?.eventID == kAEQuitApplication { return .terminateNow }
         // Only the system session ending bypasses confirmation. An ordinary
         // quit, including Quit All, still protects the user's pending clocks.
         if let event, event.eventClass == kCoreEventClass, event.eventID == kAEQuitApplication,

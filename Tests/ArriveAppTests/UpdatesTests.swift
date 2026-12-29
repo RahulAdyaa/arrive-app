@@ -12,6 +12,8 @@ import Testing
     var asked = 0, news: [AppVersion] = [], notices: [String] = []
     var end: (@MainActor @Sendable (Int32) -> Void)?
     var refuses = false
+    /// GitHub answers only when the test says so.
+    var slow = false, answer: CheckedContinuation<Void, Never>?
 
     init() throws { defaults = try #require(UserDefaults(suiteName: suite)) }
 
@@ -19,6 +21,7 @@ import Testing
     func launch(_ version: String? = "0.1.1") -> (updates: Updates, says: String?) {
         let updates = Updates(defaults: defaults, tools: .init(latest: { [unowned self] in
             asked += 1
+            if slow { await withCheckedContinuation { answer = $0 } }
             guard let latest else { throw URLError(.notConnectedToInternet) }
             return latest
         }, install: { [unowned self] _, done in
@@ -27,7 +30,7 @@ import Testing
         }), now: { [unowned self] in now })
         updates.onNews = { [unowned self] in news.append($0) }
         updates.onNotice = { [unowned self] in notices.append($0) }
-        return (updates, updates.start(version.flatMap(AppVersion.init), folder: folder))
+        return (updates, updates.start(version.flatMap { AppVersion($0) }, folder: folder))
     }
 
     func close() { defaults.removePersistentDomain(forName: suite) }
@@ -176,6 +179,44 @@ struct UpdatesTests {
             fake.refuses = false
             updates.install()
             #expect(updates.state == .installing(new))
+        }
+    }
+
+    /// The daily question may be on its way when the person clicks Update.
+    @Test func anAnswerDuringTheUpdateChangesNothing() async throws {
+        try await releases { fake in
+            let updates = fake.launch().updates, new = try #require(AppVersion("0.1.2"))
+            await updates.check()
+            for late in ["0.1.1", "0.1.2", "0.1.3"] {
+                fake.slow = true
+                fake.latest = AppVersion(late)
+                let question = Task { await updates.check() }
+                while fake.answer == nil { await Task.yield() }
+                updates.install()
+                fake.answer?.resume()
+                fake.answer = nil
+                fake.slow = false
+                _ = await question.value
+                #expect(updates.state == .installing(new), "GitHub said \(late)")
+                fake.end?(1)
+                #expect(updates.state == .failed(new))
+            }
+            #expect(fake.news == [new])
+        }
+    }
+
+    /// The ⋯ menu is drawn again only when it hears of a change.
+    @Test func theMenuHearsOfEveryChange() async throws {
+        try await releases { fake in
+            let updates = fake.launch().updates
+            fake.latest = AppVersion("0.1.1")
+            var seen: [Bool] = []
+            updates.onChange = { seen.append(updates.isOn) }
+            updates.toggle()
+            #expect(seen == [false])
+            updates.onChange = { seen.append(updates.checking) }
+            await updates.check(asked: true)
+            #expect(seen == [false, true, false], "Also while there is no new version")
         }
     }
 
