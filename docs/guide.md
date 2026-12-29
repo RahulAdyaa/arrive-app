@@ -94,7 +94,7 @@ The extension needs no page permissions and skips Incognito. To remove it, run `
 
 ### Downloads from any browser
 
-This is on from the start, and finished downloads leave the list by themselves. **⋯ → Show Downloads From Any Browser** turns it off. No extension is needed. Arrive uses the progress that browsers report to macOS, for the Downloads folder and up to five more that you add under **⋯ → Download Folders**. It shows the progress, the end and a button to reveal the file.
+This is on from the start, and finished downloads leave the list by themselves. **Settings → Files and Downloads → Show Downloads From Any Browser** turns it off. No extension is needed. Arrive uses the progress that browsers report to macOS, for the Downloads folder and up to five more that you add under **Settings → Files and Downloads → Download Folders**. It shows the progress, the end and a button to reveal the file.
 
 - Only files saved directly in one of these folders show. Add a subfolder itself if you save there.
 - With a known size the row says how much has arrived, such as "120 of 256 MB" and 47%. Without one it says "120 MB so far" and shows no percentage.
@@ -112,7 +112,7 @@ python3 Integrations/chrome/setup.py install-media
 
 1. Load the [same unpacked extension](#chrome-downloads), or reload it if you already use Arrive Downloads. The download helper is optional.
 2. Open **Arrive Downloads** in Chrome’s Extensions menu. In the settings tab, choose the sites you want, click **Enable browser music** and approve the selected access.
-3. Turn on **… → Show Music** in Arrive. Play a track, then hover over the notch to pause or resume it.
+3. Turn on **Settings → Music and Sound → Show Music** in Arrive. Play a track, then hover over the notch to pause or resume it.
 
 The most recent player wins after a second of playback. Muted tabs, previews and ads are excluded. The card stays visible during a seek or track change for up to three seconds. Controls return when the player is ready. When nothing plays, the most recently paused card stays for up to five minutes. Browser playback never joins a wait group.
 
@@ -124,7 +124,7 @@ Choose **Disable all** in the extension to remove music site access. Run `python
 
 ### Coding agents
 
-Click Arrive and choose **⋯ → Connect Agents…**. The list shows the agents that are on this Mac: Claude, Codex, ZCode, OpenCode, Antigravity, Qwen Code, Qoder, Droid, Gemini CLI, Copilot, Kiro, Kimi Code and Cursor. **Show All Agents** shows the rest. **⋯ → Set Up Arrive…** connects all of them with one click.
+Click Arrive and choose **Settings → Connect Agents…**. The list shows the agents that are on this Mac: Claude, Codex, ZCode, OpenCode, Antigravity, Qwen Code, Qoder, Droid, Gemini CLI, Copilot, Kiro, Kimi Code and Cursor. **Show All Agents** shows the rest. **Settings → Set Up Arrive…** connects all of them with one click.
 
 Then the window shows what is left, one step at a time:
 
@@ -147,11 +147,11 @@ To wait for a build and a code review together, select both rows and choose **Wa
 
 When an agent and a player share the notch, use **Play** or **Pause** beside the track title. Click the title to open the full panel. A waveform means the player has no available controls.
 
-**Allow or Deny** works with Claude only and is off by default. Turn on **Answer Claude from the notch** under **⋯ → Connect Agents…**, then start a new Claude session. The card shows the full request with **Deny**, **Allow** and **Open**. If a request is too long for the card, you can only open it. You can still answer in Claude. The first answer counts. See [the rules](agents-v1.md#answer-from-the-notch).
+**Allow or Deny** works with Claude only and is off by default. Turn on **Answer Claude from the notch** under **Settings → Connect Agents…**, then start a new Claude session. The card shows the full request with **Deny**, **Allow** and **Open**. If a request is too long for the card, you can only open it. You can still answer in Claude. The first answer counts. See [the rules](agents-v1.md#answer-from-the-notch).
 
 All others only report what they are doing, and some don’t say when they need you. See [what each one can say](compatibility.md#agents).
 
-**Usage limits** are off by default. Under **⋯ → Connect Agents…**, turn on limits for Claude or Codex. Hover for five-hour usage and the reset time. The notch briefly stretches without sound above 90%. Open the panel for more detail, including weekly usage above 70%.
+**Usage limits** are off by default. Under **Settings → Connect Agents…**, turn on limits for Claude or Codex. Hover for five-hour usage and the reset time. The notch briefly stretches without sound above 90%. Open the panel for more detail, including weekly usage above 70%.
 
 Codex reports through its local app server. Claude needs status-line data from Claude Code. Enabling Claude limits backs up its settings and preserves an existing status command. The time beside Claude tells you when Arrive last received a reading. Turn the switch off or disconnect to restore the command.
 
@@ -224,11 +224,11 @@ Timers and alarms ring only while the Mac is awake and Arrive is running. A dead
   <img src="images/drop-kept.png" width="280" alt="The notch after a drop: 3 kept, click the notch">
 </p>
 
-Arrive keeps a reference to at most 20 files. It doesn't copy, move or delete them. The list is empty again after you quit Arrive. **⋯ → Keep Copied Files** keeps files you copied in the Finder. **⋯ → Keep Files on the Notch** turns this off. Photos dragged from Photos and attachments from Mail aren't taken yet.
+Arrive keeps a reference to at most 20 files. It doesn't copy, move or delete them. The list is empty again after you quit Arrive. **Settings → Files and Downloads → Keep Copied Files** keeps files you copied in the Finder. **Settings → Files and Downloads → Keep Files on the Notch** turns this off. Photos dragged from Photos and attachments from Mail aren't taken yet.
 
 ### Music
 
-Turn on **… → Show Music** to see a track from an already open Apple Music or Spotify app when you hover or click. The song stays for up to five minutes after pausing. On its own it fills the hover, with its cover, time and buttons. With agents or jobs it becomes a strip below them. When the sound comes from headphones or another output, its name appears beside the artist.
+Turn on **Settings → Music and Sound → Show Music** to see a track from an already open Apple Music or Spotify app when you hover or click. The song stays for up to five minutes after pausing. On its own it fills the hover, with its cover, time and buttons. With agents or jobs it becomes a strip below them. When the sound comes from headphones or another output, its name appears beside the artist.
 
 macOS may request Automation access for each player. If you decline, song updates from the player can still appear without controls. Arrive never opens a player, downloads artwork or saves a listening history. Turning **Show Music** off stops these player updates.
 
@@ -236,9 +236,9 @@ macOS may request Automation access for each player. If you decline, song update
 
 On macOS 14.2 or later, Arrive can request audio access to measure the selected player’s output. It calculates five levels in memory and discards the samples. It never uses the microphone, records audio or sends sound anywhere. The bars stay still without access, on older systems or with Reduce Motion on. In Low Power Mode they move with the music too, but are drawn half as often.
 
-On macOS 14.2 or later, **… → Show Any Sound** can also show a card after an app produces two seconds of audible output within three seconds. This includes calls and videos. A muted video alone cannot bring up a card.
+On macOS 14.2 or later, **Settings → Music and Sound → Show Any Sound** can also show a card after an app produces two seconds of audible output within three seconds. This includes calls and videos. A muted video alone cannot bring up a card.
 
-Enable **… → Show Now Playing** with **Show Any Sound** on to see the current app’s title, artist, cover, time and buttons when macOS provides them. Back and forward are dimmed when the player doesn't offer them. The cover replaces the player icon in the notch, and the wave takes its colour. Apple Music and Spotify songs get their cover the same way. Hover over the notch or click it to use the buttons. Choose **Not Now** on the offer to dismiss it and keep the menu switch available. A paused card can stay for up to five minutes. When playback resumes, the card stays visible for up to four seconds while sound returns. Apple Music, Spotify and supported Chrome pages keep their existing controls.
+Enable **Settings → Music and Sound → Show Now Playing** with **Show Any Sound** on to see the current app’s title, artist, cover, time and buttons when macOS provides them. Back and forward are dimmed when the player doesn't offer them. The cover replaces the player icon in the notch, and the wave takes its colour. Apple Music and Spotify songs get their cover the same way. Hover over the notch or click it to use the buttons. Choose **Not Now** on the offer to dismiss it and keep the menu switch available. A paused card can stay for up to five minutes. When playback resumes, the card stays visible for up to four seconds while sound returns. Apple Music, Spotify and supported Chrome pages keep their existing controls.
 
 macOS directs playback commands to its current player. Arrive checks the player, process, item and enabled command again before sending. If the current player changes, the card can lose its button. A switch in the short interval after the check can still redirect a command. The adapter uses an unofficial macOS interface that can stop working after an update. Arrive drops a slow or failed command without retrying it. If the stream exits unexpectedly or three commands fail in a row, Arrive keeps the ordinary sound cards until the next launch.
 
@@ -257,4 +257,4 @@ The open notch and the panel are glass on macOS 26 or later. With **Reduce Trans
 
 Jobs with measured progress can stretch the notch at the start and as they cross 25%, 50% and 75%. Chrome downloads appear in the list immediately and normally stay quiet for the first five seconds unless they exceed 50 MB. Failures still alert.
 
-Blue means running, green means done, red signals a failure or incomplete group, and orange means waiting. **Reduce Motion** replaces the notch animations with a short fade. Enable macOS notifications under **… → Notifications** in the details panel.
+Blue means running, green means done, red signals a failure or incomplete group, and orange means waiting. **Reduce Motion** replaces the notch animations with a short fade. Enable macOS notifications under **Settings → General → Notifications** in the details panel.

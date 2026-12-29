@@ -75,7 +75,7 @@ struct PlaybackSetupCard: View {
                             .frame(minHeight: 22)
                             .contentShape(Rectangle())
                     }
-                    .accessibilityHint("Dismiss this offer. You can enable Show Now Playing in Options.")
+                    .accessibilityHint("Dismiss this offer. You can enable Show Now Playing in Settings, under Music and Sound.")
                 }
             }
             .buttonStyle(.plain)

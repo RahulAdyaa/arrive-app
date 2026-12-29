@@ -129,7 +129,7 @@ struct SetupView: View {
                 Text(issue).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             }
             if work {
-                Text("Your agents’ settings are backed up first. You can turn everything off again in the ⋯ menu.")
+                Text("Your agents’ settings are backed up first. You can turn everything off again in Settings.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             if left.isEmpty {

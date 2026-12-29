@@ -226,7 +226,7 @@ struct UpdatesTests {
         }
     }
 
-    /// The ⋯ menu is drawn again only when it hears of a change.
+    /// The settings menu is drawn again only when it hears of a change.
     @Test func theMenuHearsOfEveryChange() async throws {
         try await releases { fake in
             let updates = fake.launch().updates

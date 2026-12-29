@@ -200,17 +200,22 @@ struct ActivityPanel: View {
         }
     }
 
+    /// The word is what people look for. The gear alone is for when it doesn't fit.
     private var header: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) {
-                headingView.fixedSize()
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                tools.fixedSize()
+            ForEach([HeaderForm.named, .gear], id: \.self) { form in
+                HStack(spacing: 8) {
+                    headingView.fixedSize()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    tools(named: form == .named).fixedSize()
+                }
+                .preference(key: HeaderForm.Key.self, value: form)
             }
             VStack(alignment: .leading, spacing: 8) {
-                HStack { Spacer(); tools }
+                HStack { Spacer(); tools(named: true) }
                 headingView
             }
+            .preference(key: HeaderForm.Key.self, value: .stacked)
         }
     }
 
@@ -250,108 +255,127 @@ struct ActivityPanel: View {
                 .disabled(model.stopwatch != nil || model.problem != nil)
         } label: {
             Image(systemName: "plus").imageScale(.medium)
+                .foregroundStyle(.second)
+                .contentShape(Rectangle())
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
         .accessibilityLabel("Add a Timer, Alarm or Stopwatch")
         .help(full ? "Five timers or alarms are already pending" : "Add a timer, alarm or stopwatch")
     }
 
-    private var tools: some View {
+    /// What the button behind the word or the gear opens.
+    @ViewBuilder private var settings: some View {
+        Button("Connect Agents…") { showAgents = true }
+        Button("Set Up Arrive…") { model.onSetup?() }
+        Divider()
+        Menu("Agents") {
+            Toggle("Agent Sounds", isOn: Binding(get: { model.agents.sounds }, set: { _ in model.agents.toggleSounds() }))
+            Toggle("Remind Me Again", isOn: Binding(get: { model.agents.reminds }, set: { _ in model.agents.toggleReminders() }))
+                .help("Calls again when an agent still waits for you, or has finished and you haven’t looked.")
+            Toggle("Show Agent Titles", isOn: Binding(get: { model.agents.titles }, set: { _ in model.agents.toggleTitles() }))
+        }
+        Menu("Music and Sound") {
+            Toggle("Show Music", isOn: Binding(get: { model.showMusic }, set: { _ in model.toggleMusic() }))
+            if #available(macOS 14.2, *) {
+                Toggle("Show Any Sound", isOn: Binding(
+                    get: { model.showAnySound },
+                    set: { enabled in
+                        if enabled { confirmAnySound = true }
+                        else if model.showAnySound { model.toggleAnySound() }
+                    }))
+                Toggle("Show Now Playing", isOn: Binding(
+                    get: { model.showNowPlaying },
+                    set: { enabled in
+                        if model.showAnySound && enabled != model.showNowPlaying { model.toggleNowPlaying() }
+                    }))
+                    .disabled(!model.showAnySound)
+                    .help(model.showAnySound ? PlaybackSetup.nowPlayingDisclosure : "Turn on Show Any Sound first.")
+            }
+            Toggle("Show Music Wave", isOn: Binding(
+                get: { model.showMusicWave },
+                set: { enabled in
+                    if enabled { confirmMusicWave = true }
+                    else if model.showMusicWave { model.toggleMusicWave() }
+                }))
+                .disabled(!model.showMusic)
+            if model.showMusicWave && !model.chromeWaveEnabled {
+                Button("Enable Chrome Wave…") { confirmMusicWave = true }
+            }
+            if model.showMusic { Text(MusicWaveSheet.coverWarning) }
+            if model.showMusic, let help = model.musicPermissionHelp {
+                Text(verbatim: help)
+                Button("Dismiss Music Help") { model.dismissMusicHelp() }
+            }
+        }
+        Menu("Files and Downloads") {
+            Toggle("Keep Files on the Notch", isOn: Binding(get: { model.showShelf }, set: { _ in model.toggleShelf() }))
+                .help("Drag files to the notch, then drag them out of this panel.")
+            if model.showShelf { Button("Keep Copied Files") { model.keepCopiedFiles() } }
+            Toggle("Show Downloads From Any Browser", isOn: Binding(
+                get: { model.showBrowserDownloads }, set: { _ in model.toggleBrowserDownloads() }))
+                .help(model.downloadFoldersLine)
+            if model.showBrowserDownloads {
+                Menu("Download Folders") {
+                    Text("Downloads is always included")
+                    ForEach(model.downloadFolders, id: \.path) { folder in
+                        Button("Remove " + (folder.path as NSString).abbreviatingWithTildeInPath) { model.removeDownloadFolder(folder) }
+                    }
+                    Divider()
+                    Button("Add Folder…") { model.onAddDownloadFolder?() }
+                        .disabled(model.downloadFolders.count >= HubModel.mostDownloadFolders)
+                }
+            }
+            Toggle("Show download file names", isOn: Binding(
+                get: { model.showDownloadFileNames }, set: { _ in model.toggleDownloadFileNames() }))
+        }
+        Menu("General") {
+            if NotchPlacement.isOnThisMac {
+                Toggle("Show Notch Panel", isOn: Binding(get: { !model.hideNotch }, set: { _ in model.toggleNotch() }))
+            } else {
+                Text("No display with a notch. Arrive is in the menu bar.")
+            }
+            Toggle("Notifications", isOn: Binding(get: { model.notificationsOn }, set: { _ in model.toggleNotifications() }))
+            Button("Send Test Notification", action: model.testNotification)
+                .disabled(!model.notificationsOn)
+            Toggle("Prevent Idle Sleep for Jobs and Timers", isOn: Binding(get: { model.keepAwake }, set: { _ in model.toggleAwake() }))
+            Divider()
+            Button("Clear Time Estimates", role: .destructive, action: model.clearTimeEstimates)
+                .disabled(model.paths == nil)
+        }
+        Divider()
+        if let version = model.updates.current {
+            Text(verbatim: "Arrive \(version)")
+            Button("Check for Updates") { Task { await model.updates.check(asked: true) } }
+                .disabled(model.updates.checking || model.updates.isInstalling)
+            Toggle("Check for Updates Every Day", isOn: Binding(get: { model.updates.isOn }, set: { _ in model.updates.toggle() }))
+                .help("Asks GitHub for the newest version. Nothing about you or your Mac is sent along.")
+            Divider()
+        }
+        Menu("For Developers") {
+            Button(action: model.tryTwoJobs) { Label("Try Two Jobs", systemImage: "play") }
+                .disabled(model.problem != nil || model.store.group != nil)
+            Button(action: model.copyExample) { Label("Copy Example Command", systemImage: "doc.on.doc") }
+        }
+        Button("Quit Arrive") { NSApp.terminate(nil) }.keyboardShortcut("q")
+    }
+
+    private func tools(named: Bool) -> some View {
         HStack(spacing: 8) {
             if model.preventingIdleSleep {
                 Image(systemName: "cup.and.saucer.fill")
                     .foregroundStyle(.second).help("Preventing idle sleep")
             }
             if rowCount > 0 || group != nil { addClock }
-            Menu {
-                if NotchPlacement.isOnThisMac {
-                    Toggle("Show Notch Panel", isOn: Binding(get: { !model.hideNotch }, set: { _ in model.toggleNotch() }))
-                } else {
-                    Text("No display with a notch. Arrive is in the menu bar.")
+            Menu { settings } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "gearshape").imageScale(.medium)
+                    if named { Text("Settings") }
                 }
-                Toggle("Show Music", isOn: Binding(get: { model.showMusic }, set: { _ in model.toggleMusic() }))
-                if #available(macOS 14.2, *) {
-                    Toggle("Show Any Sound", isOn: Binding(
-                        get: { model.showAnySound },
-                        set: { enabled in
-                            if enabled { confirmAnySound = true }
-                            else if model.showAnySound { model.toggleAnySound() }
-                        }))
-                    Toggle("Show Now Playing", isOn: Binding(
-                        get: { model.showNowPlaying },
-                        set: { enabled in
-                            if model.showAnySound && enabled != model.showNowPlaying { model.toggleNowPlaying() }
-                        }))
-                        .disabled(!model.showAnySound)
-                        .help(model.showAnySound ? PlaybackSetup.nowPlayingDisclosure : "Turn on Show Any Sound first.")
-                }
-                Toggle("Show Music Wave", isOn: Binding(
-                    get: { model.showMusicWave },
-                    set: { enabled in
-                        if enabled { confirmMusicWave = true }
-                        else if model.showMusicWave { model.toggleMusicWave() }
-                    }))
-                    .disabled(!model.showMusic)
-                if model.showMusicWave && !model.chromeWaveEnabled {
-                    Button("Enable Chrome Wave…") { confirmMusicWave = true }
-                }
-                if model.showMusic { Text(MusicWaveSheet.coverWarning) }
-                if model.showMusic, let help = model.musicPermissionHelp {
-                    Text(verbatim: help)
-                    Button("Dismiss Music Help") { model.dismissMusicHelp() }
-                }
-                Toggle("Keep Files on the Notch", isOn: Binding(get: { model.showShelf }, set: { _ in model.toggleShelf() }))
-                    .help("Drag files to the notch, then drag them out of this panel.")
-                if model.showShelf { Button("Keep Copied Files") { model.keepCopiedFiles() } }
-                Toggle("Show Downloads From Any Browser", isOn: Binding(
-                    get: { model.showBrowserDownloads }, set: { _ in model.toggleBrowserDownloads() }))
-                    .help(model.downloadFoldersLine)
-                if model.showBrowserDownloads {
-                    Menu("Download Folders") {
-                        Text("Downloads is always included")
-                        ForEach(model.downloadFolders, id: \.path) { folder in
-                            Button("Remove " + (folder.path as NSString).abbreviatingWithTildeInPath) { model.removeDownloadFolder(folder) }
-                        }
-                        Divider()
-                        Button("Add Folder…") { model.onAddDownloadFolder?() }
-                            .disabled(model.downloadFolders.count >= HubModel.mostDownloadFolders)
-                    }
-                }
-                Toggle("Show download file names", isOn: Binding(
-                    get: { model.showDownloadFileNames }, set: { _ in model.toggleDownloadFileNames() }))
-                Toggle("Prevent Idle Sleep for Jobs and Timers", isOn: Binding(get: { model.keepAwake }, set: { _ in model.toggleAwake() }))
-                Toggle("Notifications", isOn: Binding(get: { model.notificationsOn }, set: { _ in model.toggleNotifications() }))
-                Toggle("Agent Sounds", isOn: Binding(get: { model.agents.sounds }, set: { _ in model.agents.toggleSounds() }))
-                Toggle("Remind Me Again", isOn: Binding(get: { model.agents.reminds }, set: { _ in model.agents.toggleReminders() }))
-                    .help("Calls again when an agent still waits for you, or has finished and you haven’t looked.")
-                Toggle("Show Agent Titles", isOn: Binding(get: { model.agents.titles }, set: { _ in model.agents.toggleTitles() }))
-                Button("Set Up Arrive…") { model.onSetup?() }
-                Button("Connect Agents…") { showAgents = true }
-                if let version = model.updates.current {
-                    Divider()
-                    Text(verbatim: "Arrive \(version)")
-                    Button("Check for Updates") { Task { await model.updates.check(asked: true) } }
-                        .disabled(model.updates.checking || model.updates.isInstalling)
-                    Toggle("Check for Updates Every Day", isOn: Binding(get: { model.updates.isOn }, set: { _ in model.updates.toggle() }))
-                        .help("Asks GitHub for the newest version. Nothing about you or your Mac is sent along.")
-                    Divider()
-                }
-                Button("Send Test Notification", action: model.testNotification)
-                    .disabled(!model.notificationsOn)
-                Divider()
-                Button("Clear Time Estimates", role: .destructive, action: model.clearTimeEstimates)
-                    .disabled(model.paths == nil)
-                Divider()
-                Menu("For Developers") {
-                    Button(action: model.tryTwoJobs) { Label("Try Two Jobs", systemImage: "play") }
-                        .disabled(model.problem != nil || model.store.group != nil)
-                    Button(action: model.copyExample) { Label("Copy Example Command", systemImage: "doc.on.doc") }
-                }
-                Button("Quit Arrive") { NSApp.terminate(nil) }.keyboardShortcut("q")
-            } label: {
-                Image(systemName: "ellipsis.circle").imageScale(.medium)
-            }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .accessibilityLabel("Arrive Options").help("Options")
+                .foregroundStyle(.second)
+                .contentShape(Rectangle())
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel("Settings").help("Settings")
             SmallButton("xmark.circle.fill", "Close Panel", action: close)
         }
         .font(.body)
@@ -617,6 +641,16 @@ private struct JobRow: View {
                 SmallButton("xmark.circle", "Dismiss \(model.displayName(job))") { model.dismiss([job.key]) }
             }
         }
+    }
+}
+
+/// How the panel's header fits. Tests ask for it.
+enum HeaderForm: Hashable {
+    case named, gear, stacked
+
+    struct Key: PreferenceKey {
+        static let defaultValue: HeaderForm? = nil
+        static func reduce(value: inout HeaderForm?, nextValue: () -> HeaderForm?) { value = value ?? nextValue() }
     }
 }
 

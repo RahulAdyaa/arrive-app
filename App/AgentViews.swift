@@ -271,7 +271,7 @@ struct AgentSettings: View {
             }
             Divider()
             Toggle("Open Arrive at Login", isOn: Binding(get: { hub.loginEnabled }, set: hub.setLogin))
-            Text("Titles can include the first line of your prompt. Arrive keeps them in memory. Turn off Show Agent Titles in the ⋯ menu to hide them.")
+            Text("Titles can include the first line of your prompt and stay in memory. To hide them, turn off Settings → Agents → Show Agent Titles.")
                 .font(.callout).foregroundStyle(.second)
             if let issue = hub.issue { Text(issue).foregroundStyle(.red) }
             HStack {

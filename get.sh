@@ -149,7 +149,7 @@ uninstall() {
     while read -r pid path; do
         [[ "$path" == "$app" ]] || continue
         say "Quitting Arrive…"
-        quit "$pid" || stop "Arrive didn't quit. Quit it from its ⋯ menu, then run this again. Nothing was changed."
+        quit "$pid" || stop "Arrive didn't quit. Quit it from Arrive's menu, then run this again. Nothing was changed."
     done < <(running)
     other="$(others | head -n 1)"
     if [[ -n "$other" ]]; then
@@ -201,7 +201,7 @@ swap() {
     trap '' INT TERM HUP
     while read -r pid path; do
         say "Quitting the open Arrive…"
-        quit "$pid" || { back; stop "Arrive didn't quit. Quit it from its ⋯ menu, then run this again. Nothing was replaced."; }
+        quit "$pid" || { back; stop "Arrive didn't quit. Quit it from Arrive's menu, then run this again. Nothing was replaced."; }
         closed+=("$path")
     done < <(running)
     if [[ -d "$app" ]]; then mv -- "$app" "$old" || { back; stop "Couldn't replace $app. The old one is unchanged."; }; fi

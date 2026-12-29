@@ -6,7 +6,7 @@ What Arrive can do with each agent and on each Mac, and how far that has been te
 
 ## Agents
 
-Nothing changes until you connect an agent in the setup window or in **⋯ → Connect Agents…**.
+Nothing changes until you connect an agent in the setup window or in **Settings → Connect Agents…**.
 
 | Agent | Running | Needs approval | Has a question | Finished | Stopped by you | Tested with |
 | --- | --- | --- | --- | --- | --- | --- |

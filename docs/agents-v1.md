@@ -4,7 +4,7 @@ Arrive can watch Claude Code, Codex, ZCode, OpenCode and [nine more agents](comp
 
 ## Connect and disconnect
 
-Choose **⋯ → Connect Agents…** in Arrive. Connect each source separately. Open at Login is optional. In Codex, open **Settings → Hooks → User config** and click **Trust all**, or trust Arrive’s hooks one by one if other hooks are listed there. Start a new session if the existing one has already loaded its settings. **Connected** lists only places from which this running receiver has seen a valid event. A generic hook or command-line label means the GUI host could not be identified.
+Choose **Settings → Connect Agents…** in Arrive. Connect each source separately. Open at Login is optional. In Codex, open **Settings → Hooks → User config** and click **Trust all**, or trust Arrive’s hooks one by one if other hooks are listed there. Start a new session if the existing one has already loaded its settings. **Connected** lists only places from which this running receiver has seen a valid event. A generic hook or command-line label means the GUI host could not be identified.
 
 | Provider | User settings | Additional step |
 | --- | --- | --- |
@@ -56,7 +56,7 @@ A row, an alert and a group use the same name: the title, else the folder, else 
 
 ## Answer from the notch
 
-Off until you select **Answer Claude from the notch** in **⋯ → Connect Agents…**. It adds a second hook, `arrivectl agent-ask claude`, for `PermissionRequest` only. Claude only, because its own prompt keeps working while a hook waits.
+Off until you select **Answer Claude from the notch** in **Settings → Connect Agents…**. It adds a second hook, `arrivectl agent-ask claude`, for `PermissionRequest` only. Claude only, because its own prompt keeps working while a hook waits.
 
 - [The hook](../Sources/ArriveIPC/AgentAsk.swift) sends the tool, its whole input and the folder, then waits up to ten minutes. This text can hold commands and file contents. It stays in memory until the request ends and is never logged or saved.
 - [The card](../App/AnswerCard.swift) shows all of it, or offers only **Open** if it doesn't fit. Characters that hide or reorder text appear as their code, such as ⟨U+202E⟩. Requests over 65,536 bytes, questions, plans and requests from helpers get no card. Claude hides a helper's question until the hook ends, so the hook doesn't wait there.
@@ -67,7 +67,7 @@ Off until you select **Answer Claude from the notch** in **⋯ → Connect Agent
 
 ## Usage limits
 
-Connect an agent, then select **Show Codex usage limits** or **Show Claude usage limits** in **⋯ → Connect Agents…**. These switches are independent and start off. Closing Arrive discards readings. Connecting alone leaves Claude’s status line alone.
+Connect an agent, then select **Show Codex usage limits** or **Show Claude usage limits** in **Settings → Connect Agents…**. These switches are independent and start off. Closing Arrive discards readings. Connecting alone leaves Claude’s status line alone.
 
 - **Codex** uses the local [app server](https://learn.chatgpt.com/docs/app-server#account-and-authentication) over standard input and output. [The reader](../App/CodexLimits.swift) initializes a short session and asks for `account/rateLimits/read`. It accepts the Codex bucket with explicit 300-minute or 10,080-minute windows. It makes no direct account requests and reads no sign-in files. It checks at most once every five minutes while the hover or details panel is open or an agent is working. It cancels the request on sleep or when demand ends. Readings disappear after five minutes or at reset, whichever comes first. Isolated builds skip the real server.
 - **Claude** reports the [status line](https://code.claude.com/docs/en/statusline) fields `rate_limits.five_hour` and `rate_limits.seven_day`. Enabling this switch backs up the user settings. If a command is already configured, a [filter](../CLI/ClaudeStatusLine.swift) forwards its original standard input and leaves the command in charge of display and exit status. It closes its output before it contacts Arrive, so the command never waits for Arrive. Otherwise the command runs silently. Disabling the switch or disconnecting unwraps the current command. A replacement from another tool takes precedence. Arrive refuses an ambiguous partial edit. Disconnecting always removes the hooks. If the status line can't be restored safely, Arrive leaves it and says so.
