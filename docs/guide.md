@@ -28,10 +28,11 @@ After that, Arrive opens normally. These steps are from [Apple's page](https://s
 
 ## What is on, and what is tested
 
-As of 28 December 2026. "By hand" means used in the installed app, not only in tests.
+As of 29 December 2026. "By hand" means used in the installed app, not only in tests.
 
 | Feature | At first | By hand |
 | --- | --- | --- |
+| Update from inside the app | On, asks GitHub once a day | Not tried. 0.1.1 is the first version that has it |
 | Files on the notch | On | The first version worked. The new animation and Escape haven't been tried |
 | Liquid Glass, headphones' name | On, no switch | The name hasn't been tried with real headphones |
 | Claude and Codex rows | Off until you connect them | One click opens a Claude conversation |

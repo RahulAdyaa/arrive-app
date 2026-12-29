@@ -599,7 +599,19 @@ def this_mac(files):
     first = subprocess.check_output(["pgrep", "-x", "Arrive"])
     get()
     time.sleep(10)
-    assert subprocess.check_output(["pgrep", "-x", "Arrive"]) != first
+    second = subprocess.check_output(["pgrep", "-x", "Arrive"])
+    assert second != first
+    # Update in the app: macOS starts it, it starts the script and ends. The
+    # script has to live on, although macOS cleans up after an app that quits.
+    log = data / "update.log"
+    subprocess.run(["open", "-n", "--env", "PATH=" + env["PATH"], app, "--args", "--update"], check=True)
+    for _ in range(120):
+        time.sleep(1)
+        if log.exists() and "Done." in log.read_text(): break
+    print(log.read_text() if log.exists() else "No log")
+    assert "Done." in log.read_text(), "The update didn't finish"
+    third = subprocess.check_output(["pgrep", "-x", "Arrive"])
+    assert third != second and third.count(b"\n") == 1
     get("--uninstall")
     assert not app.exists() and subprocess.run(["pgrep", "-x", "Arrive"]).returncode == 1
     assert not (root / "log").exists(), (root / "log").read_text()

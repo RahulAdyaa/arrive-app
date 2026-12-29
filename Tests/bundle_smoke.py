@@ -23,6 +23,8 @@ framework = contents / "Frameworks" / (adapter + ".framework")
 
 
 def check_adapter():
+    # Update in the app runs the script that is tested here.
+    assert (contents / "Resources/get.sh").read_bytes() == (Path(__file__).resolve().parents[1] / "get.sh").read_bytes()
     for binary in (guard, framework):
         subprocess.run(["/usr/bin/codesign", "--verify", "--strict", binary], check=True)
     assert script.read_bytes() == (vendor / "bin" / script.name).read_bytes()

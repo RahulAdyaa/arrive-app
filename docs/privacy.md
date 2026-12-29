@@ -3,6 +3,7 @@
 [Back to the README](../README.md)
 
 - **Local activity updates.** Arrive has no analytics or HTTP listener. The optional GitHub Actions watcher contacts GitHub to read the run you specify.
+- **Updates.** Once a day Arrive asks GitHub which version is the newest. The question holds nothing about you or your Mac, but like any website GitHub sees your internet address. Turn it off with **Options (⋯) → Check for Updates Every Day**. Nothing is downloaded until you click **Update**. Then the install script that came with your copy gets the new app from GitHub, checks it and writes what it did to `update.log` in Arrive’s data folder.
 - **Private socket.** Arrive restricts the socket to its owner (`0600`), checks the connecting user ID and authenticates each source separately.
 - **Job labels.** The wrapper sends the executable name without arguments or paths. Chrome sends the file name without a folder or URL. Turning off **Show download file names** masks names in the interface. They still reach Arrive in memory.
 - **Browser music.** A separate local connection carries the selected site, optional title and artist, playback state and temporary control information. Arrive keeps no song history. URLs, artwork, browser identifiers and audio stay out of these messages.

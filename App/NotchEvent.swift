@@ -5,7 +5,7 @@ import SwiftUI
 /// A queued message is a snapshot of the milestone. Never retain a captured
 /// log in the queue. The action rechecks the capture when the user opens it.
 struct NotchEvent: Equatable {
-    enum Kind { case running, done, failed, group, ready, stopped, ring, agent, agentFinished, usage, find }
+    enum Kind { case running, done, failed, group, ready, stopped, ring, agent, agentFinished, usage, find, update }
 
     let kind: Kind
     let title: String
@@ -69,6 +69,11 @@ struct NotchEvent: Equatable {
     init?(lookFor row: AgentRow) {
         guard let app = row.opensOnly, row.application != nil, row.title != nil || row.project != nil else { return nil }
         self.init(kind: .find, title: row.name, subtitle: "Choose this chat in \(app)", provider: row.provider)
+    }
+
+    /// A click opens the panel, where the button is.
+    init(update version: AppVersion) {
+        self.init(kind: .update, title: "Arrive \(version) is ready", subtitle: "Open Arrive to update")
     }
 
     init(ring: ClockRing) {
@@ -154,6 +159,7 @@ struct NotchEvent: Equatable {
         case .agentFinished: return "Done"
         case .usage: return "Limit"
         case .find: return "Find it"
+        case .update: return "New"
         case .ring: return clockHeadline ?? "Done"
         }
     }
@@ -166,6 +172,7 @@ struct NotchEvent: Equatable {
         case .agent: return "exclamationmark"
         case .usage: return "gauge.with.dots.needle.67percent"
         case .find: return "magnifyingglass"
+        case .update: return "arrow.down"
         case .failed: return "xmark"
         case .stopped: return "exclamationmark"
         case .ring: return key?.clockSymbol ?? "timer"
@@ -174,7 +181,7 @@ struct NotchEvent: Equatable {
 
     var color: Color {
         switch kind {
-        case .running, .find: return .blue
+        case .running, .find, .update: return .blue
         case .agent, .usage: return AgentBadge.amber
         case .agentFinished: return .green
         case .group, .ring: return .orange
@@ -195,7 +202,7 @@ struct NotchEvent: Equatable {
 
     var important: Bool {
         switch kind {
-        case .running, .done, .group, .agentFinished, .usage: return false
+        case .running, .done, .group, .agentFinished, .usage, .update: return false
         // The answer to a click, so also over a full-screen app.
         case .failed, .ready, .stopped, .ring, .agent, .find: return true
         }
@@ -206,7 +213,7 @@ struct NotchEvent: Equatable {
         case .running, .group, .usage: return 2
         case .done: return 2.5
         case .agent, .find: return 5
-        case .agentFinished: return 3
+        case .agentFinished, .update: return 3
         case .failed, .ready, .stopped: return 4
         case .ring: return nil // The sound queue owns this deadline, even with Reduce Motion.
         }

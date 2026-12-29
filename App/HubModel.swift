@@ -707,6 +707,9 @@ final class HubModel: ObservableObject {
         }
     }
 
+    /// Inert until the app starts it.
+    let updates: Updates
+
     private(set) var clocks: ClockEngine?
     private let ringer = ClockRinger()
     private var missed: [ActivityKey: Date] = [:]
@@ -813,9 +816,10 @@ final class HubModel: ObservableObject {
          downloadsAtFirst: Bool = false,
          soundOutput: SoundOutput? = nil,
          agentTracker: AgentTracker? = nil, agentConnection: AgentConnection = AgentConnection(), songGap: Duration = .milliseconds(1500),
-         readerRest: Duration = .seconds(30),
+         readerRest: Duration = .seconds(30), updates: Updates? = nil,
          clock: @escaping () -> TimeInterval = { HubModel.uptime }) {
         self.defaults = defaults
+        self.updates = updates ?? Updates(defaults: defaults)
         let tracker = agentTracker ?? AgentTracker()
         agents = AgentHub(defaults: defaults, tracker: tracker, connection: agentConnection)
         self.soundMonitor = soundMonitor ?? SoundMonitor(input: SoundCapture())
@@ -863,6 +867,9 @@ final class HubModel: ObservableObject {
             if old != self.otherPlayers.playback { self.schedulePublication() }
         }
         shelf.onChange = { [weak self] in self?.schedulePublication() }
+        self.updates.onChange = { [weak self] in self?.schedulePublication() }
+        self.updates.onNews = { [weak self] in self?.onEvent?(NotchEvent(update: $0)) }
+        self.updates.onNotice = { [weak self] in self?.showNotice($0) }
         self.browserDownloads.more = downloadFolders
         self.browserDownloads.chrome = { [weak self] in
             self?.store.records.values.filter { $0.activity.source == DownloadInfo.source }
@@ -1330,6 +1337,7 @@ final class HubModel: ObservableObject {
         syncReader()
         soundMonitor.disable()
         browserDownloads.stop()
+        updates.stop()
         tidying?.cancel()
         shelf.onChange = nil
         shelf.clear()

@@ -41,6 +41,8 @@ dest="$bundle/Contents"
 icons="$stage/Arrive.iconset"
 mkdir -p "$dest/MacOS" "$dest/Resources" "$icons"
 cp Resources/Info.plist "$dest/"
+# Update in the app runs the same script as the line for Terminal.
+cp get.sh "$dest/Resources/"
 xcrun swiftc Scripts/GenerateIcon.swift App/ArriveMark.swift -o "$stage/GenerateIcon"
 "$stage/GenerateIcon" "$icons"
 iconutil -c icns "$icons" -o "$dest/Resources/Arrive.icns"

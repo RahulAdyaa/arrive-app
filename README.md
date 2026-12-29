@@ -64,7 +64,7 @@ You need a **MacBook with a notch**, the black camera cutout at the top of the s
 
 | To | Do this |
 | --- | --- |
-| **Update** | Paste the same line again. Your settings stay. |
+| **Update** | Arrive tells you when a new version is out. Click **Update**. Your settings stay. On 0.1.0, paste the line above once more. |
 | **Remove** | `curl -fsSL https://raw.githubusercontent.com/RahulAdyaa/arrive-app/main/get.sh \| bash -s -- --uninstall` |
 | **Read the script first** | [get.sh](get.sh) is short. It downloads the app from the [latest release](https://github.com/RahulAdyaa/arrive-app/releases/latest). |
 
@@ -95,7 +95,7 @@ Allow or Deny works with Claude only, and some agents can't say when they need y
 
 ## Private by design
 
-Everything stays on your Mac. Arrive has no account and no analytics, and it never answers an agent by itself. The app itself goes online only for the optional GitHub Actions watcher. [Read the details](docs/privacy.md).
+Everything stays on your Mac. Arrive has no account and no analytics, and it never answers an agent by itself. The app itself goes online for two things: once a day it asks GitHub for the newest version, which you can switch off, and it reads your GitHub Actions if you set up that watcher. [Read the details](docs/privacy.md).
 
 ## What's next
 
@@ -105,7 +105,6 @@ Arrive is an early preview. This is what's still to do:
 - [ ] Test on macOS 14 and on more MacBooks with a notch
 - [ ] Test calls and downloads with more apps and browsers
 - [ ] Show iPhone calls in the notch
-- [ ] Update from inside the app, without Terminal
 
 Want to help? Try Arrive with your agent and [tell us what happened](https://github.com/RahulAdyaa/arrive-app/issues). Reports from agents and Macs we haven't tested help the most.
 

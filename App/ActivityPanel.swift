@@ -134,6 +134,7 @@ struct ActivityPanel: View {
             if let error = model.problem {
                 Text(error).font(.callout).foregroundStyle(glass.text(.red, scheme))
             } else {
+                UpdateLine(updates: model.updates)
                 ForEach(model.agents.answers.pending) { ask in
                     AnswerCard(ask: ask, row: model.agents.rows.first { $0.id == ask.provider.rawValue + ":" + ask.session },
                                answers: model.agents.answers) { id in
@@ -324,6 +325,15 @@ struct ActivityPanel: View {
                 Toggle("Show Agent Titles", isOn: Binding(get: { model.agents.titles }, set: { _ in model.agents.toggleTitles() }))
                 Button("Set Up Arrive…") { model.onSetup?() }
                 Button("Connect Agents…") { showAgents = true }
+                if let version = model.updates.current {
+                    Divider()
+                    Text(verbatim: "Arrive \(version)")
+                    Button("Check for Updates") { Task { await model.updates.check(asked: true) } }
+                        .disabled(model.updates.checking || model.updates.isInstalling)
+                    Toggle("Check for Updates Every Day", isOn: Binding(get: { model.updates.isOn }, set: { _ in model.updates.toggle() }))
+                        .help("Asks GitHub for the newest version. Nothing about you or your Mac is sent along.")
+                    Divider()
+                }
                 Button("Send Test Notification", action: model.testNotification)
                     .disabled(!model.notificationsOn)
                 Divider()

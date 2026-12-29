@@ -91,6 +91,8 @@ final class ArriveDelegate: NSObject, NSApplicationDelegate, UNUserNotificationC
             model.agents.codex = .real
             model.agents.checkCodex()
             model.startMusicIfEnabled()
+            // Shown when the panel opens below. Only a person's own click gets here.
+            if let news = model.updates.start(Updates.bundled, folder: paths.directory) { model.showNotice(news) }
             do { try model.installClocks(ClockEngine(paths: paths)) }
             catch { model.showNotice("Couldn’t restore timers and alarms. Check the Arrive folder.") }
             model.onReveal = { [weak receiver] key, seq in receiver?.reveal(key, seq: seq) }
@@ -209,7 +211,9 @@ final class ArriveDelegate: NSObject, NSApplicationDelegate, UNUserNotificationC
     @objc private func quit() { NSApp.terminate(nil) }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        Self.terminationReply(for: NSAppleEventManager.shared().currentAppleEvent,
+        // The person clicked Update, and the new Arrive restores the timers.
+        if model.updates.isInstalling { return .terminateNow }
+        return Self.terminationReply(for: NSAppleEventManager.shared().currentAppleEvent,
                               warning: model.quitWarning) { warning in
             sender.activate()
             let alert = NSAlert()
