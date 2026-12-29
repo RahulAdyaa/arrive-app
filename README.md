@@ -13,9 +13,7 @@ Arrive tells you when something finishes or needs you, so you can stay in the ap
 
 [Features](#features) · [Install](#install) · [What’s next](#whats-next) · [Guide](docs/guide.md) · [How it works](docs/how-it-works.md) · [Privacy](docs/privacy.md)
 
-<a href="docs/images/readme/launch.mp4"><img src="docs/images/readme/launch.avif" alt="Arrive's launch video: you stop asking whether it's done, and the notch shows your agents and downloads, asks for Claude's Allow, sends one alert for three jobs, keeps files and plays music" width="100%"></a>
-
-[Watch with sound](docs/images/readme/launch.mp4) (48 seconds)
+<img src="docs/images/readme/macbook.png" alt="A MacBook with its notch open: Claude wants to run a command and needs you, Codex is writing the launch notes, and a download is at 66 percent" width="100%">
 
 </div>
 
@@ -36,11 +34,17 @@ Arrive tells you when something finishes or needs you, so you can stay in the ap
 
 You start an agent, a build or a download, then keep checking whether it's done. Arrive checks for you.
 
-1. **At rest**, it looks like the plain camera notch. A small sign shows that an agent is working.
-2. **When something finishes or needs you**, the notch grows for a moment and tells you.
-3. **When you point at it**, it opens and shows what's running. Click it for the full list.
+<img src="docs/images/readme/steps.png" alt="Three steps. Working: a small sign beside the camera. Needs you: the notch grows and says why. Done: it tells you once, then shrinks back." width="100%">
 
-With the lid closed and an external display, Arrive waits in the menu bar.
+Point at the notch at any time to see what's running, and click it for the full list. With the lid closed and an external display, Arrive waits in the menu bar.
+
+<div align="center">
+
+<a href="docs/images/readme/launch.mp4"><img src="docs/images/readme/launch.avif" alt="Arrive's launch video: you stop asking whether it's done, and the notch shows your agents and downloads, asks for Claude's Allow, sends one alert for three jobs, keeps files and plays music" width="100%"></a>
+
+[Watch with sound](docs/images/readme/launch.mp4) (48 seconds)
+
+</div>
 
 ## Install
 
@@ -85,15 +89,9 @@ The [guide](docs/guide.md) covers every feature, including your own scripts, Git
 
 ## Agents
 
-| Agent | How it was tested |
-| --- | --- |
-| Claude Code, Codex | In use on a Mac |
-| Antigravity | Its app is connected on a Mac and reports. The details only with samples from its docs |
-| ZCode, OpenCode | The real tools with a made-up model, on a Mac |
-| Qwen Code, Gemini CLI, Copilot CLI, Kimi Code | The real tools with a made-up model, on Linux |
-| Qoder CLI, Droid, Kiro CLI, Cursor | **Only with samples from their docs** |
+**Claude Code, Codex, Antigravity, ZCode, OpenCode, Qwen Code, Gemini CLI, Copilot CLI, Kimi Code, Qoder CLI, Droid, Kiro CLI and Cursor.**
 
-Allow or Deny works with Claude only. Some agents can't say when they need you. [See what each one can do](docs/compatibility.md#agents).
+Allow or Deny works with Claude only, and some agents can't say when they need you. Qoder, Droid, Kiro and Cursor haven't been tried with the real tools yet. [See what each one can do and how it was tested](docs/compatibility.md#agents).
 
 ## Private by design
 
@@ -103,7 +101,7 @@ Everything stays on your Mac. Arrive has no account and no analytics, and it nev
 
 Arrive is an early preview. This is what's still to do:
 
-- [ ] Try the agents marked "only with samples" with the real tools
+- [ ] Try Qoder, Droid, Kiro and Cursor with the real tools
 - [ ] Test on macOS 14 and on more MacBooks with a notch
 - [ ] Test calls and downloads with more apps and browsers
 - [ ] Show iPhone calls in the notch
