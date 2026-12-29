@@ -134,7 +134,7 @@ struct ActivityPanel: View {
             if let error = model.problem {
                 Text(error).font(.callout).foregroundStyle(glass.text(.red, scheme))
             } else {
-                UpdateLine(updates: model.updates)
+                UpdateLine(updates: model.updates, files: !model.shelf.files.isEmpty)
                 ForEach(model.agents.answers.pending) { ask in
                     AnswerCard(ask: ask, row: model.agents.rows.first { $0.id == ask.provider.rawValue + ":" + ask.session },
                                answers: model.agents.answers) { id in

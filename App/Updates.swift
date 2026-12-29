@@ -261,6 +261,8 @@ extension Updates {
 /// One line under the panel's heading, only while there is something to do.
 struct UpdateLine: View {
     @ObservedObject var updates: Updates
+    /// Whether there are files on the notch. Quitting lets go of them.
+    var files = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.glass) private var glass
 
@@ -273,21 +275,40 @@ struct UpdateLine: View {
         }
     }
 
+    static let filesNote = "Files on the notch are let go; the originals stay where they are."
+
+    static func help(files: Bool) -> String {
+        "Arrive closes for a few seconds and opens again. Your settings and timers stay." + (files ? " " + filesNote : "")
+    }
+
+    /// Only beside the button, while there is still a choice.
+    static func note(_ state: Updates.State, files: Bool) -> String? {
+        switch state {
+        case .ready, .failed: files ? filesNote : nil
+        case .none, .installing: nil
+        }
+    }
+
     var body: some View {
         if let text = Self.text(updates.state) {
-            HStack(spacing: 8) {
-                Image(systemName: "arrow.down.circle.fill").foregroundStyle(glass.text(.accentColor, scheme)).accessibilityHidden(true)
-                Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if updates.isInstalling {
-                    ProgressView().controlSize(.small).accessibilityLabel("Updating")
-                } else {
-                    Button(retry ? "Try Again" : "Update") { updates.install() }
-                        .buttonStyle(.bordered).controlSize(.small)
-                        .help("Arrive closes for a few seconds and opens again. Your settings and timers stay.")
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.down.circle.fill").foregroundStyle(glass.text(.accentColor, scheme)).accessibilityHidden(true)
+                    Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if updates.isInstalling {
+                        ProgressView().controlSize(.small).accessibilityLabel("Updating")
+                    } else {
+                        Button(retry ? "Try Again" : "Update") { updates.install() }
+                            .buttonStyle(.bordered).controlSize(.small)
+                            .help(Self.help(files: files))
+                    }
+                }
+                .frame(minHeight: 24)
+                if let note = Self.note(updates.state, files: files) {
+                    Text(note).font(.caption).foregroundStyle(.second).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .frame(minHeight: 24)
         }
     }
 

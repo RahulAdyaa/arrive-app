@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import Arrive
 
@@ -179,6 +180,26 @@ struct UpdatesTests {
             fake.refuses = false
             updates.install()
             #expect(updates.state == .installing(new))
+        }
+    }
+
+    @Test func filesOnTheNotchAreMentionedOnlyWhileThereAreAny() async throws {
+        try await releases { fake in
+            let updates = fake.launch().updates
+            @MainActor func height(_ files: Bool) -> CGFloat {
+                NSHostingView(rootView: UpdateLine(updates: updates, files: files).frame(width: 328)).fittingSize.height
+            }
+            #expect(UpdateLine.help(files: true).hasSuffix(" " + UpdateLine.filesNote))
+            #expect(!UpdateLine.help(files: false).contains("Files"))
+            #expect(UpdateLine.note(updates.state, files: true) == nil)
+            await updates.check()
+            #expect(UpdateLine.note(updates.state, files: true) == UpdateLine.filesNote)
+            #expect(UpdateLine.note(updates.state, files: false) == nil)
+            #expect((10...20).contains(height(true) - height(false)), "One short line")
+            updates.install()
+            #expect(height(true) == height(false), "Too late to choose")
+            fake.end?(1)
+            #expect((10...20).contains(height(true) - height(false)))
         }
     }
 
