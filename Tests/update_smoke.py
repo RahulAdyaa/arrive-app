@@ -234,14 +234,15 @@ def public(files):
         app.parent.mkdir(exist_ok=True)
         subprocess.run(["ditto", "-x", "-k", folder / "Arrive.zip", app.parent], check=True)
         assert about(app) == old
-        # Somebody who uses it: a setting that isn't the usual one, and Claude connected.
+        # Somebody who uses it: settings that aren't the usual ones, and Claude connected.
         data.mkdir(mode=0o700)
         (data / "arrivectl").symlink_to(app / "Contents/MacOS/arrivectl")
         claude.parent.mkdir(exist_ok=True)
         claude.write_text('{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "\\"' + str(data / "arrivectl") + '\\" agent-hook claude"}]}]}}\n')
         before = claude.read_bytes()
         subprocess.run(["defaults", "write", domain, "agentProviders", "-array", "claude"], check=True)
-        subprocess.run(["defaults", "write", domain, "showMusicWave", "-bool", "false"], check=True)
+        settings = {"showDownloadFileNames": False, "showShelf": False, "notchHidden": True, "hasLaunched": True}
+        for key, value in settings.items(): subprocess.run(["defaults", "write", domain, key, "-bool", str(value).lower()], check=True)
         log, asks = data / "update.log", tuple(map(int, old.split("."))) >= (0, 1, 3)
         env = ["--env", "PATH=" + path]
         if not asks: env += ["--env", f"DYLD_INSERT_LIBRARIES={press}", "--env", f"ARRIVE_TEST_PRESS={root}/press", "--env", f"ARRIVE_TEST_LOG={log}"]
@@ -264,9 +265,9 @@ def public(files):
         assert os.readlink(data / "arrivectl") == str(app / "Contents/MacOS/arrivectl")
         assert "arrivectl" in subprocess.check_output([data / "arrivectl", "--help"], text=True)
         kept = plistlib.loads(subprocess.check_output(["defaults", "export", domain, "-"]))
-        assert kept["agentProviders"] == ["claude"] and kept["showMusicWave"] is False, f"{old}: {kept}"
+        assert {key: kept.get(key) for key in ("agentProviders", *settings)} == {"agentProviders": ["claude"], **settings}, f"{old}: {kept}"
         assert not list(app.parent.glob(".arrive.*"))
-        print(f"PASS  the real {old} updates to {new}", flush=True)
+        print(f"PASS  the real {old} updates to {new}: Arrive {first[0]} quit, {now[0]} is the only one open, {len(settings)} settings and Claude are kept", flush=True)
         # An empty Mac again.
         subprocess.run(["pkill", "-x", "Arrive"], check=True)
         until(lambda: not pids(), 20, "It doesn't quit")
