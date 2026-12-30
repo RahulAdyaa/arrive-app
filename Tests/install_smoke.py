@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """get.sh and install.sh on a stranger's Mac: a made-up home, and a server here in place of GitHub.
 
-  Tests/install_smoke.py                       With a made-up app. Builds and downloads nothing
+  Tests/install_smoke.py                       With a made-up app. Doesn't build Arrive, downloads nothing
   Tests/install_smoke.py --release FOLDER      Also with the real files of Scripts/make-release
   Tests/install_smoke.py --this-mac FOLDER     Really installs and removes. Only on GitHub's empty Macs
 """
@@ -222,6 +222,20 @@ def result(item):
         home.close()
 
 
+# Stays open until the script ends, like Arrive after a click on Update.
+STARTER = r"""
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+int main(int count, char **words) {
+    printf("%d\n", getpid());
+    fflush(stdout);
+    setenv("LIST", words[1], 1);
+    return system("/bin/bash \"$LIST\"") != 0;
+}
+"""
+
+
 def sees_its_starter(h):
     """Update in the app: the script is a child of the Arrive that it has to
     quit. The other cases replace pgrep, so this one asks the real one. The
@@ -230,16 +244,14 @@ def sees_its_starter(h):
     app = h.root / (name + ".app")
     program = app / "Contents/MacOS" / name
     program.parent.mkdir(parents=True)
-    shutil.copy("/bin/bash", program)
-    # macOS stops a copy of its own program unless it is signed again.
-    subprocess.run(["codesign", "-f", "-s", "-", program], check=True, stderr=subprocess.DEVNULL)
+    subprocess.run(["cc", "-o", program, "-x", "c", "-"], input=STARTER, text=True, check=True)
     text = (REPO / "get.sh").read_text()
     lines = text[text.index("running() {"):]
     (h.root / "list").write_text(lines[:lines.index("\n}\n") + 3].replace("Arrive", name) + "running\n")
-    # The app stays open until the script ends. ":" keeps bash from becoming the script.
-    done = subprocess.run([program, "-c", 'echo "$$"; /bin/bash "$1"; :', "app", h.root / "list"], text=True, stdout=subprocess.PIPE, timeout=30)
+    done = subprocess.run([program, h.root / "list"], text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+    h.output = f"{done.stdout}{done.stderr}It ended with {done.returncode}, and {app} should be listed."
+    if done.returncode != 0 or not done.stdout: return False
     pid, *found = done.stdout.splitlines()
-    h.output = done.stdout
     return found == [f"{pid} {app}"]
 
 
