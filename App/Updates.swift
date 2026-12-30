@@ -1,6 +1,7 @@
 import AppKit
 import Darwin
 import HubCore
+import Network
 import SwiftUI
 
 /// Three numbers, as in a release's tag "v0.1.1".
@@ -32,7 +33,30 @@ struct AppVersion: Comparable, Equatable, CustomStringConvertible {
 @MainActor
 final class Updates: ObservableObject {
     enum State: Equatable {
-        case none, ready(AppVersion), installing(AppVersion), failed(AppVersion)
+        case none, ready(AppVersion), installing(AppVersion), failed(AppVersion, Problem)
+    }
+
+    /// What get.sh ended with. The numbers are explained at its stop().
+    enum Problem: Int32 {
+        case other = 1, offline = 10, gitHub = 11, full = 12, stuck = 13, start = 14, rights = 15
+        /// This Mac is online, but GitHub can't be reached. The script can't tell.
+        case unreachable = 100
+
+        var text: String {
+            switch self {
+            case .offline: "No internet. Arrive will try again when you’re back online."
+            case .unreachable: "Couldn’t reach GitHub. Check your internet connection, then try again."
+            case .gitHub: "GitHub can’t send the update right now. Try again later."
+            case .full: "The disk is too full for the update. Free up about 100 MB, then try again."
+            case .stuck: "Arrive couldn’t close for the update. Close its open windows, then try again."
+            case .start: "The new version didn’t start, so the old one is back."
+            case .rights: "This Mac account can’t change the Applications folder. Update from an administrator’s account."
+            case .other: "The update didn’t work. Nothing was changed."
+            }
+        }
+
+        /// The line for Terminal would fail in the same way.
+        var alsoInTerminal: Bool { self == .offline || self == .full || self == .rights }
     }
 
     /// Replaced in tests, which never go online or install anything.
@@ -40,6 +64,8 @@ final class Updates: ObservableObject {
         var latest: () async throws -> AppVersion
         /// Calls back only if this Arrive is still open when the script ends.
         var install: (URL, @escaping @MainActor @Sendable (Int32) -> Void) throws -> Void
+        var isOnline: () async -> Bool = Updates.isOnline
+        var pause: (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }
 
         static let real = Tools(latest: { try await Updates.askGitHub() }, install: { log, done in
             guard let script = Bundle.main.url(forResource: "get", withExtension: "sh") else { throw CocoaError(.fileNoSuchFile) }
@@ -53,6 +79,10 @@ final class Updates: ObservableObject {
 
     nonisolated static let repository = "https://github.com/RahulAdyaa/arrive-app"
     static let day: TimeInterval = 24 * 3600
+    /// A short trouble with the network passes without a word.
+    static let pauses: [TimeInterval] = [5, 20, 60]
+    /// The same line as in the README.
+    static let line = "curl -fsSL https://raw.githubusercontent.com/RahulAdyaa/arrive-app/main/get.sh | bash"
 
     @Published private(set) var state = State.none { didSet { if state != oldValue { onChange?() } } }
     // The menu that shows these is drawn again only after onChange.
@@ -69,6 +99,21 @@ final class Updates: ObservableObject {
     private let now: () -> Date
     private var log: URL?
     private var loop: Task<Void, Never>?
+    private var again: Task<Void, Never>?
+    /// Failed clicks in a row, also across the restart after a failed swap.
+    private var failures: Int {
+        get { defaults.integer(forKey: "updateFailures") }
+        set { if newValue == 0 { defaults.removeObject(forKey: "updateFailures") } else { defaults.set(newValue, forKey: "updateFailures") } }
+    }
+
+    /// After two failures, the panel also offers the line for Terminal.
+    var needsWayOut: Bool {
+        switch state {
+        case .ready: failures >= 2
+        case .failed(_, let problem): failures >= 2 && !problem.alsoInTerminal
+        case .none, .installing: false
+        }
+    }
 
     var isInstalling: Bool { if case .installing = state { true } else { false } }
 
@@ -100,6 +145,8 @@ final class Updates: ObservableObject {
         }
         let wanted = saved("updatingTo")
         defaults.removeObject(forKey: "updatingTo")
+        if let wanted, version < wanted { failures += 1 }
+        if state == .none { failures = 0 }
         run()
         return wanted.map { version >= $0 ? "Arrive is up to date. This is \(version)." : "The update didn’t start, so Arrive \(version) is back." }
     }
@@ -109,6 +156,11 @@ final class Updates: ObservableObject {
     func stop() {
         loop?.cancel()
         loop = nil
+    }
+
+    func close() {
+        stop()
+        again?.cancel()
     }
 
     func toggle() {
@@ -152,6 +204,7 @@ final class Updates: ObservableObject {
         guard !isInstalling else { return true }
         guard latest > current else {
             state = .none
+            failures = 0
             defaults.removeObject(forKey: "updateReady")
             if asked { onNotice?("Arrive is up to date. This is \(current).") }
             return true
@@ -176,23 +229,58 @@ final class Updates: ObservableObject {
     func install() {
         let version: AppVersion
         switch state {
-        case .ready(let next), .failed(let next): version = next
+        case .ready(let next), .failed(let next, _): version = next
         case .none, .installing: return
         }
-        guard let log else { return }
+        again?.cancel()
         state = .installing(version)
+        run(version, pauses: Self.pauses)
+    }
+
+    private func run(_ version: AppVersion, pauses: [TimeInterval]) {
+        guard let log else { return }
         // The new Arrive reads this. This one is closed by then.
         defaults.set(version.description, forKey: "updatingTo")
         do {
-            try tools.install(log) { [weak self] code in
+            try tools.install(log) { [weak self] code in self?.ended(code, version, pauses: pauses) }
+        } catch { ended(1, version, pauses: []) }
+    }
+
+    /// Only an Arrive that is still open gets here, so nothing was swapped.
+    private func ended(_ code: Int32, _ version: AppVersion, pauses: [TimeInterval]) {
+        guard isInstalling else { return }
+        defaults.removeObject(forKey: "updatingTo")
+        guard code != 0 else { state = .none; return }
+        let problem = Problem(rawValue: code) ?? .other
+        guard problem == .offline || problem == .gitHub else { return fail(version, problem) }
+        again = Task { [weak self, tools] in
+            if let pause = pauses.first {
+                do { try await tools.pause(pause) } catch { return }
                 guard let self, self.isInstalling else { return }
-                self.defaults.removeObject(forKey: "updatingTo")
-                self.state = code == 0 ? .none : .failed(version)
+                self.run(version, pauses: Array(pauses.dropFirst()))
+                return
             }
-        } catch {
-            defaults.removeObject(forKey: "updatingTo")
-            state = .failed(version)
+            let online = await tools.isOnline()
+            guard let self, !Task.isCancelled, self.isInstalling else { return }
+            guard problem == .offline else { return self.fail(version, problem) }
+            self.fail(version, online ? .unreachable : .offline)
+            if !online { await self.waitForInternet() }
         }
+    }
+
+    private func fail(_ version: AppVersion, _ problem: Problem) {
+        failures += 1
+        state = .failed(version, problem)
+    }
+
+    /// Arrive said that it would try again, so it does. A click comes first.
+    private func waitForInternet() async {
+        repeat {
+            do { try await tools.pause(15) } catch { return }
+        } while await !tools.isOnline()
+        guard !Task.isCancelled, case .failed(_, .offline) = state else { return }
+        again = nil
+        install()
     }
 }
 
@@ -215,6 +303,18 @@ extension Updates {
               let version = answer.value(forHTTPHeaderField: "Location").flatMap(AppVersion.init(release:))
         else { throw URLError(.badServerResponse) }
         return version
+    }
+
+    /// Asks macOS, not a server.
+    nonisolated static func isOnline() async -> Bool {
+        let monitor = NWPathMonitor()
+        defer { monitor.cancel() }
+        let paths = AsyncStream<Bool> { answers in
+            monitor.pathUpdateHandler = { answers.yield($0.status == .satisfied) }
+            monitor.start(queue: DispatchQueue(label: "local.arrive.online"))
+        }
+        for await online in paths { return online }
+        return false
     }
 
     /// Starts a program that lives on when Arrive quits, because it swaps
@@ -259,6 +359,7 @@ struct UpdateLine: View {
     @ObservedObject var updates: Updates
     /// Whether there are files on the notch. Quitting clears them.
     var files = false
+    @State private var copied = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.glass) private var glass
 
@@ -267,11 +368,14 @@ struct UpdateLine: View {
         case .none: nil
         case .ready(let version): "Arrive \(version) is ready"
         case .installing(let version): "Getting Arrive \(version)…"
-        case .failed: "The update didn’t work. Nothing was changed."
+        case .failed(_, let problem): problem.text
         }
     }
 
     static let filesNote = "Updating clears the files on the notch. The originals stay."
+
+    static let wayOut = "Still stuck? Update in Terminal instead: copy the line, open Terminal, paste it and press Return."
+    static let copiedNote = "Copied. Now open Terminal, paste the line with ⌘V and press Return."
 
     static func help(files: Bool) -> String {
         "Arrive closes for a few seconds and opens again. Your settings and timers stay." + (files ? " " + filesNote : "")
@@ -301,6 +405,17 @@ struct UpdateLine: View {
                     }
                 }
                 .frame(minHeight: 24)
+                if updates.needsWayOut {
+                    HStack(spacing: 8) {
+                        Text(copied ? Self.copiedNote : Self.wayOut).font(.caption).foregroundStyle(.second)
+                            .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                        Button("Copy Line") {
+                            NSPasteboard.general.clearContents()
+                            copied = NSPasteboard.general.setString(Updates.line, forType: .string)
+                        }
+                        .buttonStyle(.bordered).controlSize(.small).help(Updates.line)
+                    }
+                }
                 if let note = Self.note(updates.state, files: files) {
                     Text(note).font(.caption).foregroundStyle(.second).fixedSize(horizontal: false, vertical: true)
                 }

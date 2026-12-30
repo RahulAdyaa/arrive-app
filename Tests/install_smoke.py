@@ -87,6 +87,7 @@ class Home:
         # On a Mac without Apple's tools, these open Apple's installer.
         for tool in TOOLS:
             script(self.bin / tool, f'echo "{tool} $*" >> "{self.root}/tools"; exit 1\n')
+        script(self.bin / "sleep", 'exec /bin/sleep .02\n')
         # Never sees or touches the real Arrive.
         script(self.bin / "pgrep", f'cut -d" " -f1 "{self.running}"\n')
         script(self.bin / "ps", f'grep "^$2 " "{self.running}" | cut -d" " -f2-\n')
@@ -108,7 +109,7 @@ class Home:
         (self.repo / "Scripts").mkdir(parents=True)
         for name in ("install.sh", "get.sh"): shutil.copy(REPO / name, self.repo)
         script(self.repo / "Scripts/build-app", f'mkdir -p "$2" && rm -rf "$2/Arrive.app.off" && cp -R "{self.root}/template/Arrive.app" "$2/Arrive.app.off"\n')
-        script(self.bin / "open", f'echo "$1" >> "{self.root}/opened"; [ -e "{self.root}/broken" ] && case "$1" in "{self.home}"*) [ -e "{self.root}/similar" ] || [ -e "$1/old" ] || exit 0; [ -e "$1/old" ] || set -- "$1 Copy";; esac; sleep 60 >/dev/null 2>&1 & echo "$! $1/Contents/MacOS/Arrive" >> "{self.running}"\n')
+        script(self.bin / "open", f'echo "$1" >> "{self.root}/opened"; [ -e "{self.root}/broken" ] && case "$1" in "{self.home}"*) [ -e "{self.root}/similar" ] || [ -e "$1/old" ] || exit 0; [ -e "$1/old" ] || set -- "$1 Copy";; esac; /bin/sleep 60 >/dev/null 2>&1 & echo "$! $1/Contents/MacOS/Arrive" >> "{self.running}"\n')
         script(self.bin / "codesign", f'[ ! -e "{self.root}/unsigned" ]\n')
         # Files in the root switch on one fault each.
         script(self.bin / "mv", f'''from="${{@: -2:1}}" to="${{@: -1}}"
@@ -459,6 +460,78 @@ def bad_download(change, says):
     return body
 
 
+def ends_with(change, code, says):
+    """The app only hears a number, and tells the person what it means."""
+    def body(h):
+        app = names(h)
+        h.start(app)
+        before = h.running.read_text()
+        change(h)
+        found = h.get()
+        h.output += f"\nIt ended with {found}"
+        return found == code and says in h.output and (app / "old").exists() and h.running.read_text() == before and not h.leftovers()
+    return body
+
+
+def disk(megabytes):
+    return lambda h: script(h.bin / "df", f"echo Filesystem; echo /dev/disk1 9 9 {megabytes} 9% /\n")
+
+
+def fills_up(h):
+    """Enough at first, and then somebody else fills it."""
+    script(h.bin / "df", f'n="$(cat "{h.root}/asked" 2>/dev/null)"; echo "x$n" > "{h.root}/asked"; [ "${{#n}}" -ge 2 ] && free=3 || free=900; echo "/dev/disk1 9 9 $free 9% /"\n')
+    script(h.bin / "ditto", '[ "$1" = -x ] && exec /usr/bin/ditto "$@"; exit 1\n')
+
+
+def broken_start(h):
+    app = names(h)
+    h.start(app)
+    (h.root / "broken").touch()
+    return h.get() == 14 and str(app) in h.running.read_text()
+
+
+def slow_start(h):
+    """Half a minute is allowed. The made-up sleep only counts."""
+    script(h.bin / "sleep", f'echo >> "{h.root}/waited"; exec /bin/sleep .02\n')
+    script(h.bin / "open", f'( while [ "$(wc -l < "{h.root}/waited" 2>/dev/null || echo 0)" -lt 100 ]; do /bin/sleep .02; done; /bin/sleep 60 & echo "$! $1/Contents/MacOS/Arrive" >> "{h.running}" ) >/dev/null 2>&1 &\n')
+    return h.get() == 0
+
+
+def from_the_app(h, app):
+    """As after a click: the script is the one inside the app."""
+    (app / "Contents/Resources").mkdir(exist_ok=True)
+    shutil.copy(REPO / "get.sh", app / "Contents/Resources")
+    return h.start_script(["/bin/bash", app / "Contents/Resources/get.sh"], "")
+
+
+def click_beside_another(h):
+    """Another copy is open or has the agents. Nobody can answer a question
+    after a click, so there is none: the clicked one is updated."""
+    app, other = names(h), h.app(h.root / "dist/Arrive.app")
+    h.start(app)
+    h.link(other)
+    return from_the_app(h, app) == 0 and not (app / "old").exists() and other.exists() \
+        and os.readlink(h.data / "arrivectl") == str(app / "Contents/MacOS/arrivectl")
+
+
+def click_without_rights(h):
+    app = names(h)
+    h.start(app)
+    before = h.running.read_text()
+    app.parent.chmod(0o555)
+    try: code = from_the_app(h, app)
+    finally: app.parent.chmod(0o755)
+    return code == 15 and (app / "old").exists() and h.running.read_text() == before
+
+
+def proxy(h):
+    """An office network. The app finds GitHub through it, so the script must too."""
+    script(h.bin / "scutil", 'printf "<dictionary> {\\n  HTTPSEnable : 1\\n  HTTPSPort : 8080\\n  HTTPSProxy : proxy.example\\n}\\n"\n')
+    text = (h.bin / "curl").read_text()
+    script(h.bin / "curl", f'echo "$https_proxy" >> "{h.root}/proxies"\n' + text.split("\n", 1)[1].replace("exec /usr/bin/curl", "https_proxy= exec /usr/bin/curl"))
+    return h.get() == 0 and set((h.root / "proxies").read_text().split()) == {"http://proxy.example:8080"}
+
+
 def damaged(h):
     data = bytearray((h.files / "Arrive.zip").read_bytes())
     data[len(data) // 2] ^= 1
@@ -589,6 +662,19 @@ case("one line: uninstall without a terminal keeps the settings", get_removes_al
 case("one line: replaces another Arrive after a yes, also in Chrome", get_replaces("y\n"))
 case("one line: without a terminal the answer is no", get_replaces(""))
 case("Update in the app: the script sees the Arrive that started it", sees_its_starter)
+case("the app hears: no internet", ends_with(no_network, 10, "internet connection"))
+case("the app hears: the download breaks off", ends_with(lambda h: (h.files / "breaks-off").touch(), 10, "internet connection"))
+case("the app hears: GitHub has trouble", ends_with(lambda h: (h.files / "Arrive.zip").unlink(), 11, "no finished Arrive"))
+case("the app hears: damaged", ends_with(damaged, 11, "damaged"))
+case("the app hears: the disk is full", ends_with(disk(40), 12, "40 MB"))
+case("the app hears: the disk fills up", ends_with(fills_up, 12, "Nothing was changed"))
+case("the app hears: another reason", ends_with(wrong_chip, 1, "doesn't run on this Mac"))
+case("the app hears: Arrive didn't quit", ends_with(lambda h: (h.root / "stubborn").write_text(h.running.read_text().split()[0]), 13, "didn't quit"))
+case("the app hears: the new one didn't start", broken_start)
+case("the app hears: no right to change the folder", click_without_rights)
+case("a slow Mac has half a minute to start it", slow_start)
+case("a click updates the clicked one, also beside another", click_beside_another)
+case("an office network with a proxy", proxy)
 case("one line: cut off anywhere, it does nothing", cut_off)
 case("one line: macOS 13", old_mac)
 

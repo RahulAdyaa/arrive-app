@@ -1337,7 +1337,7 @@ final class HubModel: ObservableObject {
         syncReader()
         soundMonitor.disable()
         browserDownloads.stop()
-        updates.stop()
+        updates.close()
         tidying?.cancel()
         shelf.onChange = nil
         shelf.clear()

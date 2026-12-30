@@ -15,6 +15,7 @@ import Testing
     var refuses = false
     /// GitHub answers only when the test says so.
     var slow = false, answer: CheckedContinuation<Void, Never>?
+    var online = true, pauses: [TimeInterval] = [], runs = 0
 
     init() throws { defaults = try #require(UserDefaults(suiteName: suite)) }
 
@@ -27,7 +28,11 @@ import Testing
             return latest
         }, install: { [unowned self] _, done in
             if refuses { throw CocoaError(.fileNoSuchFile) }
+            runs += 1
             end = done
+        }, isOnline: { [unowned self] in online }, pause: { [unowned self] seconds in
+            pauses.append(seconds)
+            try await Task.sleep(for: .milliseconds(1))
         }), now: { [unowned self] in now })
         updates.onNews = { [unowned self] in news.append($0) }
         updates.onNotice = { [unowned self] in notices.append($0) }
@@ -35,6 +40,21 @@ import Testing
     }
 
     func close() { defaults.removePersistentDomain(forName: suite) }
+
+    /// The script ends with this number, each time that it runs.
+    func ends(_ code: Int32, times: Int) async throws {
+        for _ in 0..<times {
+            try await until { self.end != nil }
+            let done = end
+            end = nil
+            done?(code)
+        }
+    }
+
+    func until(_ done: () -> Bool) async throws {
+        for _ in 0..<2000 where !done() { try await Task.sleep(for: .milliseconds(1)) }
+        try #require(done())
+    }
 }
 
 @MainActor
@@ -173,13 +193,115 @@ struct UpdatesTests {
             await updates.check()
             updates.install()
             fake.end?(1)
-            #expect(updates.state == .failed(new) && fake.launch().says == nil)
+            #expect(updates.state == .failed(new, .other) && fake.launch().says == nil)
             fake.refuses = true
             updates.install()
-            #expect(updates.state == .failed(new) && fake.launch().says == nil)
+            #expect(updates.state == .failed(new, .other) && fake.launch().says == nil)
             fake.refuses = false
             updates.install()
             #expect(updates.state == .installing(new))
+        }
+    }
+
+    @Test func theNumbersOfTheScriptHaveWords() async throws {
+        let said: [(Int32, Updates.Problem)] = [(1, .other), (12, .full), (13, .stuck), (15, .rights), (64, .other), (-1, .other)]
+        for (code, problem) in said {
+            try await releases { fake in
+                let updates = fake.launch().updates, new = try #require(AppVersion("0.1.2"))
+                await updates.check()
+                updates.install()
+                fake.end?(code)
+                #expect(updates.state == .failed(new, problem) && fake.pauses.isEmpty)
+                #expect(UpdateLine.text(updates.state) == problem.text)
+            }
+        }
+        let script = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("get.sh"), encoding: .utf8)
+        for problem in [Updates.Problem.offline, .gitHub, .full, .stuck, .start, .rights] {
+            #expect(script.contains("why=\(problem.rawValue) stop") || (problem == .full && script.contains("echo 12")))
+        }
+        #expect(script.contains(Updates.line))
+    }
+
+    @Test func aShortTroubleWithTheNetworkPassesWithoutAWord() async throws {
+        for code: Int32 in [10, 11] {
+            try await releases { fake in
+                let updates = fake.launch().updates
+                await updates.check()
+                updates.install()
+                try await fake.ends(code, times: 3)
+                #expect(updates.isInstalling && fake.launch().says == nil, "Nothing is installed during a pause")
+                try await fake.until { fake.runs == 4 }
+                #expect(fake.pauses == Updates.pauses && fake.pauses == fake.pauses.sorted())
+                try await fake.ends(0, times: 1)
+                #expect(updates.state == .none)
+            }
+        }
+    }
+
+    @Test func aLongTroubleIsSaid() async throws {
+        try await releases { fake in
+            let updates = fake.launch().updates, new = try #require(AppVersion("0.1.2"))
+            await updates.check()
+            updates.install()
+            try await fake.ends(11, times: 4)
+            try await fake.until { !updates.isInstalling }
+            #expect(updates.state == .failed(new, .gitHub))
+            updates.install()
+            try await fake.ends(10, times: 4)
+            try await fake.until { !updates.isInstalling }
+            #expect(updates.state == .failed(new, .unreachable), "This Mac says that it is online")
+            #expect(fake.runs == 8)
+        }
+    }
+
+    @Test func offlineItTriesAgainByItself() async throws {
+        try await releases { fake in
+            let updates = fake.launch().updates, new = try #require(AppVersion("0.1.2"))
+            await updates.check()
+            fake.online = false
+            updates.install()
+            try await fake.ends(10, times: 4)
+            try await fake.until { updates.state == .failed(new, .offline) }
+            try await fake.until { fake.pauses.count > 6 }
+            #expect(fake.runs == 4 && !updates.needsWayOut)
+            fake.online = true
+            try await fake.until { updates.isInstalling && fake.runs == 5 }
+            // Closed while it waits: it doesn't come back.
+            fake.online = false
+            try await fake.ends(10, times: 4)
+            try await fake.until { updates.state == .failed(new, .offline) }
+            updates.close()
+            fake.online = true
+            try await Task.sleep(for: .milliseconds(50))
+            #expect(fake.runs == 8)
+        }
+    }
+
+    @Test func twoFailuresOfferTheLineForTerminal() async throws {
+        try await releases { fake in
+            var updates = fake.launch().updates
+            await updates.check()
+            updates.install()
+            fake.end?(13)
+            #expect(!updates.needsWayOut)
+            updates.install()
+            #expect(!updates.needsWayOut)
+            // The new one didn't start, and the old one is back.
+            updates = fake.launch().updates
+            #expect(updates.state == .ready(AppVersion("0.1.2")!) && updates.needsWayOut)
+            updates.install()
+            fake.end?(12)
+            #expect(!updates.needsWayOut, "The disk is full for Terminal too")
+            updates.install()
+            fake.end?(1)
+            #expect(updates.needsWayOut)
+            @MainActor func height() -> CGFloat {
+                NSHostingView(rootView: UpdateLine(updates: updates).frame(width: 328)).fittingSize.height
+            }
+            #expect(height() > 50)
+            #expect(!fake.launch("0.1.2").updates.needsWayOut)
+            #expect(!fake.launch().updates.needsWayOut, "Forgotten after an update")
         }
     }
 
@@ -232,7 +354,7 @@ struct UpdatesTests {
                 _ = await question.value
                 #expect(updates.state == .installing(new), "GitHub said \(late)")
                 fake.end?(1)
-                #expect(updates.state == .failed(new))
+                #expect(updates.state == .failed(new, .other))
             }
             #expect(fake.news == [new])
         }

@@ -27,7 +27,11 @@ TEXT
 }
 
 say() { printf '%s\n' "$*"; }
-stop() { printf '\n%s\n' "$*" >&2; exit 1; }
+# After a click on Update nobody reads this, and the app only hears the number:
+# 10 no internet, 11 GitHub, 12 disk full, 13 Arrive didn't quit, 14 the new one
+# didn't start, 15 no right to change the folder, 1 anything else.
+# App/Updates.swift says it in the panel.
+stop() { printf '\n%s\n' "$*" >&2; exit "${why:-1}"; }
 # Asks the person, not standard input: with curl | bash that is this script.
 # Without somebody to answer, the answer is no.
 ask() {
@@ -49,8 +53,29 @@ notch() {
 If your MacBook has a notch, open its lid and run the same line again."
 }
 
+# Free megabytes on the disk of a folder.
+free() { df -m "$1" 2>/dev/null | awk 'END { print $4 + 0 }'; }
+
 # What this Mac needs for getting the app. install.sh has its own.
-ready() { :; }
+ready() {
+    local folder left
+    for folder in "${TMPDIR:-/tmp}" "$HOME"; do
+        left="$(free "$folder")"
+        (( left >= 100 )) || why=12 stop "Arrive needs about 100 MB of free space for this. The disk has $left MB. Nothing was changed."
+    done
+}
+
+# Why something couldn't be written.
+full() { if (( $(free "$HOME") < 30 )); then echo 12; else echo 1; fi; }
+
+# Browsers and Arrive use the proxy in System Settings. curl needs to be told.
+proxy() {
+    [[ -z "${https_proxy:-}${HTTPS_PROXY:-}${ALL_PROXY:-}${all_proxy:-}" ]] || return 0
+    local found
+    found="$(scutil --proxy 2>/dev/null | awk '$1 == "HTTPSEnable" { on = $3 } $1 == "HTTPSProxy" { host = $3 } $1 == "HTTPSPort" { port = $3 }
+        END { if (on == 1 && host != "") print "http://" host ":" (port == "" ? 443 : port) }')"
+    [[ -z "$found" ]] || export https_proxy="$found"
+}
 
 fetch() {
     local bar=-s status code
@@ -60,10 +85,11 @@ fetch() {
         -o "$work/$1" -w '%{http_code}' "$repository/releases/latest/download/$1")"; code=$?
     [[ $code == 0 && "$status" == 200 ]] && return
     case "$status" in
-        404) stop "There is no finished Arrive to download yet. Nothing was changed.
+        404) why=11 stop "There is no finished Arrive to download yet. Nothing was changed.
 You can build it yourself: $repository#install" ;;
-        [45]??) stop "GitHub can't send Arrive right now (error $status). Nothing was changed. Try again later." ;;
-        *) stop "The download didn't work. Nothing was changed. Check your internet connection, then run the same line again." ;;
+        [45]??) why=11 stop "GitHub can't send Arrive right now (error $status). Nothing was changed. Try again later." ;;
+        *) [[ $code != 23 ]] || why=12 stop "The disk is full. Nothing was changed."
+           why=10 stop "The download didn't work. Nothing was changed. Check your internet connection, then run the same line again." ;;
     esac
 }
 
@@ -71,13 +97,14 @@ You can build it yourself: $repository#install" ;;
 bring() {
     local want have
     say "Downloading Arrive…"
+    proxy
     fetch Arrive.zip.sha256
     fetch Arrive.zip
     read -r want _ <"$work/Arrive.zip.sha256"
     have="$(shasum -a 256 <"$work/Arrive.zip")"
     [[ "$want" =~ ^[0-9a-f]{64}$ && "${have%% *}" == "$want" ]] ||
-        stop "The download is damaged. Nothing was changed. Run the same line again."
-    mkdir "$work/app" && ditto -x -k "$work/Arrive.zip" "$work/app" || stop "Couldn't unpack Arrive. Nothing was changed. Is the disk full?"
+        why=11 stop "The download is damaged. Nothing was changed. Run the same line again."
+    mkdir "$work/app" && ditto -x -k "$work/Arrive.zip" "$work/app" || why="$(full)" stop "Couldn't unpack Arrive. Nothing was changed. Is the disk full?"
     built="$work/app/Arrive.app"
 }
 
@@ -196,14 +223,14 @@ clean() {
 swap() {
     local pid path started=0
     # Copy first, so that swapping is only two renames on one disk.
-    stage="$(mktemp -d "$place/.arrive.XXXXXX")" || stop "Can't write to $place."
+    stage="$(mktemp -d "$place/.arrive.XXXXXX")" || why=15 stop "Can't write to $place. Nothing was changed."
     old="$stage/Arrive.app.old"
-    ditto "$built" "$stage/Arrive.app.new" || stop "Couldn't copy Arrive to $place. Nothing was changed."
+    ditto "$built" "$stage/Arrive.app.new" || why="$(full)" stop "Couldn't copy Arrive to $place. Nothing was changed."
     # From here to the end, also a closed Terminal window can't stop it halfway.
     trap '' INT TERM HUP
     while read -r pid path; do
         say "Quitting the open Arrive…"
-        quit "$pid" || { back; stop "Arrive didn't quit. Quit it from Arrive's menu, then run this again. Nothing was replaced."; }
+        quit "$pid" || { back; why=13 stop "Arrive didn't quit. Quit it from Arrive's menu, then run this again. Nothing was replaced."; }
         closed+=("$path")
     done < <(running)
     if [[ -d "$app" ]]; then mv -- "$app" "$old" || { back; stop "Couldn't replace $app. The old one is unchanged."; }; fi
@@ -212,7 +239,8 @@ swap() {
 
     say "Starting Arrive…"
     open "$app"
-    for _ in {1..40}; do
+    # A slow Mac gets half a minute. The others are done after two seconds.
+    for _ in {1..120}; do
         sleep 0.25
         # Open, and holding on to its data folder.
         if is_open "$app" && [[ -S "$data/hub.sock" ]]; then started=$((started + 1)); else started=0; fi
@@ -222,8 +250,8 @@ swap() {
         if [[ -d "$old" || ${#closed[@]} -gt 0 ]]; then
             while read -r pid path; do [[ "$path" == "$app" ]] && quit "$pid"; done < <(running)
             back
-            [[ -d "$old" ]] && stop "The new Arrive didn't start, and the old one couldn't go back to $place.$details"
-            stop "The new Arrive didn't start, so the old one is back.$details"
+            [[ -d "$old" ]] && why=14 stop "The new Arrive didn't start, and the old one couldn't go back to $place.$details"
+            why=14 stop "The new Arrive didn't start, so the old one is back.$details"
         fi
         stop "Arrive is in $place but didn't start. Open it there to see what is wrong."
     fi
@@ -237,7 +265,7 @@ arrive() {
     hosts=("$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts"
            "$HOME/Library/Application Support/BraveSoftware/Brave-Browser/NativeMessagingHosts")
     work= stage= old= built= placed=0 closed=()
-    local option path link agents macos remove=0 system=0 command=0 replaced=()
+    local option path link agents macos clicked remove=0 system=0 command=0 replaced=()
     for option in "$@"; do
         case "$option" in
             --uninstall) remove=1 ;;
@@ -256,6 +284,9 @@ arrive() {
     place="$HOME/Applications"
     if is_arrive "/Applications/Arrive.app" && ! is_arrive "$HOME/Applications/Arrive.app"; then place=/Applications; fi
     [[ $system == 1 ]] && place=/Applications
+    # After a click on Update, this is the script inside the app to update.
+    clicked="${BASH_SOURCE[0]:-}"; clicked="${clicked%/Contents/Resources/get.sh}"
+    if [[ "$clicked" == */Applications/Arrive.app ]]; then place="${clicked%/Arrive.app}"; else clicked=; fi
     app="$place/Arrive.app"
     if [[ $remove == 1 ]]; then uninstall; exit 0; fi
 
@@ -264,13 +295,15 @@ arrive() {
     # Someone who has Arrive can also update it with the lid closed.
     is_arrive "$app" || notch
     ready "$@"
-    [[ ! -d "$place" || -w "$place" ]] || stop "You can't write to $place. Leave out --applications."
+    [[ ! -d "$place" || -w "$place" ]] || why=15 stop "You can't write to $place. Leave out --applications."
     if [[ -e "$app" || -L "$app" ]]; then
         is_arrive "$app" || stop "$app is another app. Move it away, then run this again."
     fi
 
     # Another Arrive is the person's decision, before a long build or download.
-    while read -r path; do replaced+=("$path"); done < <(others)
+    # After a click nobody can answer. The other one stays where it is, and the
+    # agents call the one that was clicked.
+    [[ -n "$clicked" ]] || while read -r path; do replaced+=("$path"); done < <(others)
     agents="$(linked)"; [[ "$agents" == "$app" ]] && agents=
     if [[ ${#replaced[@]} -gt 0 ]]; then
         say "Another Arrive is open or connected to your agents:"
