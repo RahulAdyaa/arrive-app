@@ -206,7 +206,8 @@ def public(files):
     app, data = Path.home() / "Applications/Arrive.app", Path.home() / "Library/Application Support/Arrive"
     claude = Path.home() / ".claude/settings.json"
     domain = "local.rahuladyaa.Arrive"
-    if app.exists() or data.exists() or claude.exists() or Path("/Applications/Arrive.app").exists(): raise SystemExit("This Mac isn't empty.")
+    there = [str(path) for path in (app, Path("/Applications/Arrive.app"), data, claude) if path.exists()]
+    if there: raise SystemExit("This Mac isn't empty: " + ", ".join(there))
     root = Path(tempfile.mkdtemp())
     (root / "bin").mkdir()
     curl(root / "bin/curl", GitHub(files).server_port, root / "elsewhere")
@@ -215,7 +216,7 @@ def public(files):
     def about(app): return plistlib.loads((app / "Contents/Info.plist").read_bytes())["CFBundleShortVersionString"]
     new = about(root / "new/Arrive.app")
     shutil.rmtree(root / "new")
-    latest = subprocess.check_output(["/usr/bin/curl", "-fsSLI", "-o", "/dev/null", "-w", "%{url_effective}", f"{GITHUB}/releases/latest"], text=True)
+    latest = subprocess.check_output(["/usr/bin/curl", "-fsSLI", "-o", "/dev/null", "-w", "%{url_effective}", f"{GITHUB}releases/latest"], text=True)
     latest = re.search(r"/tag/v([0-9.]+)$", latest).group(1)
     press = library(root)
     def pids(): return subprocess.run(["pgrep", "-x", "Arrive"], stdout=subprocess.PIPE, text=True).stdout.split()
@@ -228,7 +229,7 @@ def public(files):
         folder = root / old
         folder.mkdir()
         for name in ("Arrive.zip", "Arrive.zip.sha256"):
-            subprocess.run(["/usr/bin/curl", "-fsSL", "--retry", "3", "-o", folder / name, f"{GITHUB}/releases/download/v{old}/{name}"], check=True)
+            subprocess.run(["/usr/bin/curl", "-fsSL", "--retry", "3", "-o", folder / name, f"{GITHUB}releases/download/v{old}/{name}"], check=True)
         subprocess.run(["shasum", "-a", "256", "-c", "Arrive.zip.sha256"], cwd=folder, check=True)
         app.parent.mkdir(exist_ok=True)
         subprocess.run(["ditto", "-x", "-k", folder / "Arrive.zip", app.parent], check=True)

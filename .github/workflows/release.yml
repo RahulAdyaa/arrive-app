@@ -94,12 +94,12 @@ jobs:
           (cd files && shasum -a 256 -c Arrive.zip.sha256)
           ditto -x -k files/Arrive.zip app
           ARRIVE_BUILD_DIR="$PWD/app" python3 -B Tests/bundle_smoke.py
-      - name: Install, update and remove it with get.sh
-        run: python3 -B Tests/install_smoke.py --this-mac files
       # People have the earlier releases, and Update in them has to work.
-      # Without this, no draft.
+      # Without this, no draft. It needs an empty Mac and leaves one.
       - name: Update from the real earlier releases
         run: python3 -B Tests/update_smoke.py --public files
+      - name: Install, update and remove it with get.sh
+        run: python3 -B Tests/install_smoke.py --this-mac files
       - name: Update when something goes wrong
         run: ARRIVE_BUILD_DIR="$PWD/app" python3 -B Tests/update_smoke.py
 
