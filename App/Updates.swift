@@ -164,6 +164,15 @@ final class Updates: ObservableObject {
         return true
     }
 
+    /// `Arrive --update-now` is a click on Update right after the start, also
+    /// without a newer version. The test on GitHub's Macs uses it, because
+    /// there Arrive is still open and the script's parent, as after a click.
+    func installNow() {
+        guard let current else { return }
+        state = .ready(current)
+        install()
+    }
+
     func install() {
         let version: AppVersion
         switch state {
@@ -242,19 +251,6 @@ extension Updates {
         var status: Int32 = 0
         while waitpid(pid, &status, 0) < 0 { if errno != EINTR { return -1 } }
         return status & 0x7f == 0 ? (status >> 8) & 0xff : -1
-    }
-
-    /// `Arrive --update` starts the script and ends at once, like a click on
-    /// Update whose Arrive has already quit. Nil if Arrive was started normally.
-    nonisolated static func run(_ arguments: [String]) -> Int32? {
-        guard arguments.dropFirst().first == "--update" else { return nil }
-        guard let script = Bundle.main.url(forResource: "get", withExtension: "sh"), isInstalled(Bundle.main.bundleURL) else {
-            print("This Arrive isn’t in an Applications folder, so it can’t update itself.")
-            return 1
-        }
-        let log = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Arrive/update.log")
-        do { _ = try spawn(["/bin/bash", script.path], log: log) } catch { print(error.localizedDescription); return 1 }
-        return 0
     }
 }
 

@@ -93,6 +93,7 @@ final class ArriveDelegate: NSObject, NSApplicationDelegate, UNUserNotificationC
             model.startMusicIfEnabled()
             // Shown when the panel opens below. Only a person's own click gets here.
             if let news = model.updates.start(Updates.bundled, folder: paths.directory) { model.showNotice(news) }
+            if CommandLine.arguments.dropFirst().first == "--update-now" { model.updates.installNow() }
             do { try model.installClocks(ClockEngine(paths: paths)) }
             catch { model.showNotice("Couldn’t restore timers and alarms. Check the Arrive folder.") }
             model.onReveal = { [weak receiver] key, seq in receiver?.reveal(key, seq: seq) }

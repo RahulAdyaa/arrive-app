@@ -1,6 +1,6 @@
 import AppKit
 
-if let result = Uninstall.run(CommandLine.arguments) ?? Updates.run(CommandLine.arguments) { exit(result) }
+if let result = Uninstall.run(CommandLine.arguments) { exit(result) }
 
 MainActor.assumeIsolated {
     let app = NSApplication.shared

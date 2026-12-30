@@ -183,6 +183,18 @@ struct UpdatesTests {
         }
     }
 
+    @Test func updateNowIsAClickRightAfterTheStart() async throws {
+        try await releases { fake in
+            let updates = fake.launch().updates
+            updates.installNow()
+            #expect(updates.isInstalling && fake.end != nil && fake.asked == 0)
+            #expect(fake.launch().says == "Arrive is up to date. This is 0.1.1.")
+            fake.end = nil
+            fake.launch(nil).updates.installNow()
+            #expect(fake.end == nil, "Never in a copy that the script wouldn't replace")
+        }
+    }
+
     @Test func filesOnTheNotchAreMentionedOnlyWhileThereAreAny() async throws {
         try await releases { fake in
             let updates = fake.launch().updates

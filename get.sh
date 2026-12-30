@@ -88,7 +88,9 @@ is_arrive() {
 # "pid path" of every Arrive of this person that is open now.
 running() {
     local pid path
-    for pid in $(pgrep -U "$(id -u)" -x Arrive); do
+    # -a: pgrep leaves out its own ancestors, and after a click on Update the
+    # open Arrive is one of them.
+    for pid in $(pgrep -a -U "$(id -u)" -x Arrive); do
         path="$(ps -p "$pid" -o comm= 2>/dev/null)"
         case "$path" in */Contents/MacOS/Arrive) printf '%s %s\n' "$pid" "${path%/Contents/MacOS/Arrive}" ;; esac
     done

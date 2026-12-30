@@ -222,6 +222,27 @@ def result(item):
         home.close()
 
 
+def sees_its_starter(h):
+    """Update in the app: the script is a child of the Arrive that it has to
+    quit. The other cases replace pgrep, so this one asks the real one. The
+    app has another name here, or the Arrive of this Mac would be listed too."""
+    name = "Try" + h.root.name[-8:]
+    app = h.root / (name + ".app")
+    program = app / "Contents/MacOS" / name
+    program.parent.mkdir(parents=True)
+    shutil.copy("/bin/bash", program)
+    # macOS stops a copy of its own program unless it is signed again.
+    subprocess.run(["codesign", "-f", "-s", "-", program], check=True, stderr=subprocess.DEVNULL)
+    text = (REPO / "get.sh").read_text()
+    lines = text[text.index("running() {"):]
+    (h.root / "list").write_text(lines[:lines.index("\n}\n") + 3].replace("Arrive", name) + "running\n")
+    # The app stays open until the script ends. ":" keeps bash from becoming the script.
+    done = subprocess.run([program, "-c", 'echo "$$"; /bin/bash "$1"; :', "app", h.root / "list"], text=True, stdout=subprocess.PIPE, timeout=30)
+    pid, *found = done.stdout.splitlines()
+    h.output = done.stdout
+    return found == [f"{pid} {app}"]
+
+
 def odd_folder(h):
     h.app(h.home / "Applications/Arrive.app")
     precious = h.home / "Documents"
@@ -555,6 +576,7 @@ case("one line: uninstall", get_removes)
 case("one line: uninstall without a terminal keeps the settings", get_removes_alone)
 case("one line: replaces another Arrive after a yes, also in Chrome", get_replaces("y\n"))
 case("one line: without a terminal the answer is no", get_replaces(""))
+case("Update in the app: the script sees the Arrive that started it", sees_its_starter)
 case("one line: cut off anywhere, it does nothing", cut_off)
 case("one line: macOS 13", old_mac)
 
@@ -601,15 +623,19 @@ def this_mac(files):
     time.sleep(10)
     second = subprocess.check_output(["pgrep", "-x", "Arrive"])
     assert second != first
-    # Update in the app: macOS starts it, it starts the script and ends. The
-    # script has to live on, although macOS cleans up after an app that quits.
+    # Update in the app: Arrive stays open and is the script's parent, so the
+    # script has to find it, quit it and live on, although macOS cleans up
+    # after an app that quits.
+    subprocess.run(["pkill", "-x", "Arrive"], check=True)
+    while subprocess.run(["pgrep", "-x", "Arrive"], stdout=subprocess.DEVNULL).returncode == 0: time.sleep(.2)
     log = data / "update.log"
-    subprocess.run(["open", "-n", "--env", "PATH=" + env["PATH"], app, "--args", "--update"], check=True)
+    subprocess.run(["open", "--env", "PATH=" + env["PATH"], app, "--args", "--update-now"], check=True)
     for _ in range(120):
         time.sleep(1)
         if log.exists() and "Done." in log.read_text(): break
     print(log.read_text() if log.exists() else "No log")
     assert "Done." in log.read_text(), "The update didn't finish"
+    assert "Quitting the open Arrive" in log.read_text(), "It didn't see the Arrive that started it"
     third = subprocess.check_output(["pgrep", "-x", "Arrive"])
     assert third != second and third.count(b"\n") == 1
     get("--uninstall")
