@@ -110,6 +110,7 @@ if args.dropFirst().first == "agent-ask" {
     }
     _exit(0)
 }
+if args.count == 2, args[1] == "--help", !OldUpdate.makeRoom() { exit(1) }
 do {
     switch args.dropFirst().first {
     case "run":
