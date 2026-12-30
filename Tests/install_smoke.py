@@ -103,13 +103,15 @@ class Home:
             script(self.bin / "open", f'"$1/Contents/MacOS/Arrive" -hasLaunched YES -notificationsOn NO -keepAwake NO -notchHidden YES >/dev/null 2>&1 & echo "$! $1/Contents/MacOS/Arrive" >> "{self.running}"\n')
             return
         (self.data / "hub.lock").touch()
+        # An Arrive that starts has its socket. One is enough for all of them.
+        self.opens = f'ln -f "{self.root}/socket" "{self.data}/hub.sock"'
         self.app(self.root / "template/Arrive.app")
         self.publish()
         self.repo = self.root / "a repo"
         (self.repo / "Scripts").mkdir(parents=True)
         for name in ("install.sh", "get.sh"): shutil.copy(REPO / name, self.repo)
         script(self.repo / "Scripts/build-app", f'mkdir -p "$2" && rm -rf "$2/Arrive.app.off" && cp -R "{self.root}/template/Arrive.app" "$2/Arrive.app.off"\n')
-        script(self.bin / "open", f'echo "$1" >> "{self.root}/opened"; [ -e "{self.root}/broken" ] && case "$1" in "{self.home}"*) [ -e "{self.root}/similar" ] || [ -e "$1/old" ] || exit 0; [ -e "$1/old" ] || set -- "$1 Copy";; esac; /bin/sleep 60 >/dev/null 2>&1 & echo "$! $1/Contents/MacOS/Arrive" >> "{self.running}"\n')
+        script(self.bin / "open", f'echo "$1" >> "{self.root}/opened"; [ -e "{self.root}/broken" ] && case "$1" in "{self.home}"*) [ -e "{self.root}/similar" ] || [ -e "$1/old" ] || exit 0; [ -e "$1/old" ] || set -- "$1 Copy";; esac; {self.opens}; /bin/sleep 60 >/dev/null 2>&1 & echo "$! $1/Contents/MacOS/Arrive" >> "{self.running}"\n')
         script(self.bin / "codesign", f'[ ! -e "{self.root}/unsigned" ]\n')
         # Files in the root switch on one fault each.
         script(self.bin / "mv", f'''from="${{@: -2:1}}" to="${{@: -1}}"
@@ -121,8 +123,8 @@ if [[ -e "{self.root}/hangup" && "$to" == *.app.old ]]; then kill -HUP $PPID; fi
         self.socket = socket.socket(socket.AF_UNIX)
         with folder:
             before = os.getcwd()
-            os.chdir(self.data)
-            self.socket.bind("hub.sock")
+            os.chdir(self.root)
+            self.socket.bind("socket")
             os.chdir(before)
 
     def quitting(self):
@@ -493,7 +495,27 @@ def broken_start(h):
 def slow_start(h):
     """Half a minute is allowed. The made-up sleep only counts."""
     script(h.bin / "sleep", f'echo >> "{h.root}/waited"; exec /bin/sleep .02\n')
-    script(h.bin / "open", f'( while [ "$(wc -l < "{h.root}/waited" 2>/dev/null || echo 0)" -lt 100 ]; do /bin/sleep .02; done; /bin/sleep 60 & echo "$! $1/Contents/MacOS/Arrive" >> "{h.running}" ) >/dev/null 2>&1 &\n')
+    script(h.bin / "open", f'( while [ "$(wc -l < "{h.root}/waited" 2>/dev/null || echo 0)" -lt 100 ]; do /bin/sleep .02; done; {h.opens}; /bin/sleep 60 & echo "$! $1/Contents/MacOS/Arrive" >> "{h.running}" ) >/dev/null 2>&1 &\n')
+    return h.get() == 0
+
+
+def crashes_late(h):
+    """The one before crashed too, and its socket is still there."""
+    app = names(h)
+    subprocess.run(["ln", h.root / "socket", h.data / "hub.sock"], check=True)
+    script(h.bin / "open", f'[ -e "$1/old" ] || {{ /bin/sleep 5 >/dev/null 2>&1 & echo "$! $1/Contents/MacOS/Arrive" >> "{h.running}"; }}\n')
+    return h.get() == 14 and (app / "old").exists()
+
+
+def opens_late(h):
+    """macOS sometimes only says that it opened it."""
+    text = (h.bin / "open").read_text().split("\n", 1)[1]
+    script(h.bin / "open", f'[ -e "{h.root}/tried" ] || {{ touch "{h.root}/tried"; exit 0; }}\n' + text)
+    return h.get() == 0
+
+
+def unknown_disk(h):
+    script(h.bin / "df", "exit 1\n")
     return h.get() == 0
 
 
@@ -673,6 +695,9 @@ case("the app hears: Arrive didn't quit", ends_with(lambda h: (h.root / "stubbor
 case("the app hears: the new one didn't start", broken_start)
 case("the app hears: no right to change the folder", click_without_rights)
 case("a slow Mac has half a minute to start it", slow_start)
+case("a new one that crashes late, after one that crashed", crashes_late)
+case("macOS doesn't open it the first time", opens_late)
+case("a disk that doesn't say how full it is", unknown_disk)
 case("a click updates the clicked one, also beside another", click_beside_another)
 case("an office network with a proxy", proxy)
 case("one line: cut off anywhere, it does nothing", cut_off)

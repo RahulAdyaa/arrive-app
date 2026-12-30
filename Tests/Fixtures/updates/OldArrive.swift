@@ -52,6 +52,9 @@ func note(_ text: String) {
         Thread.detachNewThread { let code = Updates.wait(pid); note("hears \(code)") }
     }
 
+    // Like the real one.
+    func applicationWillTerminate(_ notification: Notification) { unlink("hub.sock") }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard FileManager.default.fileExists(atPath: root.path + "/stubborn") else { note("quits"); return .terminateNow }
         note("stays open")

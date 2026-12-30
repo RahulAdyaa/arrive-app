@@ -53,8 +53,8 @@ notch() {
 If your MacBook has a notch, open its lid and run the same line again."
 }
 
-# Free megabytes on the disk of a folder.
-free() { df -m "$1" 2>/dev/null | awk 'END { print $4 + 0 }'; }
+# Free megabytes on the disk of a folder. If nobody knows, that's no reason to stop.
+free() { df -m "$1" 2>/dev/null | awk 'END { print ($4 ~ /^[0-9]+$/) ? $4 : 1000000 }'; }
 
 # What this Mac needs for getting the app. install.sh has its own.
 ready() {
@@ -221,7 +221,7 @@ clean() {
 
 # Swaps in $built and starts it. If it doesn't start, the old one comes back.
 swap() {
-    local pid path started=0
+    local pid path try started=0
     # Copy first, so that swapping is only two renames on one disk.
     stage="$(mktemp -d "$place/.arrive.XXXXXX")" || why=15 stop "Can't write to $place. Nothing was changed."
     old="$stage/Arrive.app.old"
@@ -237,11 +237,16 @@ swap() {
     mv -- "$stage/Arrive.app.new" "$app" || { back; stop "Couldn't install Arrive in $place."; }
     placed=1
 
+    # One that crashed leaves this behind, and then a new one that doesn't
+    # start would look as if it did.
+    rm -f -- "$data/hub.sock"
     say "Starting Arrive…"
     open "$app"
     # A slow Mac gets half a minute. The others are done after two seconds.
-    for _ in {1..120}; do
+    for try in {1..120}; do
         sleep 0.25
+        # Right after the old one quit, macOS may still take it for open.
+        [[ $try != 20 ]] || is_open "$app" || open "$app"
         # Open, and holding on to its data folder.
         if is_open "$app" && [[ -S "$data/hub.sock" ]]; then started=$((started + 1)); else started=0; fi
         (( started >= 8 )) && break
