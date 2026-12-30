@@ -203,6 +203,28 @@ struct UpdatesTests {
         }
     }
 
+    /// ARRIVE_UPDATE_SHOTS is a folder for pictures of the texts.
+    private func shot(_ updates: Updates, _ name: String) throws {
+        guard let folder = ProcessInfo.processInfo.environment["ARRIVE_UPDATE_SHOTS"] else { return }
+        for dark in [false, true] {
+            let host = NSHostingView(rootView: UpdateLine(updates: updates).frame(width: 328).padding(12)
+                .background(Color(nsColor: .windowBackgroundColor)))
+            let panel = NSPanel(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+            panel.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            panel.setContentSize(host.fittingSize)
+            panel.contentView = host
+            defer { panel.contentView = nil }
+            host.layoutSubtreeIfNeeded()
+            let size = host.bounds.size
+            let bitmap = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2),
+                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+            bitmap.size = size
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            try #require(bitmap.representation(using: .png, properties: [:]))
+                .write(to: URL(fileURLWithPath: folder).appendingPathComponent("0.1.4-\(name)-\(dark ? "dark" : "light").png"))
+        }
+    }
+
     @Test func theNumbersOfTheScriptHaveWords() async throws {
         let said: [(Int32, Updates.Problem)] = [(1, .other), (12, .full), (13, .stuck), (15, .rights), (64, .other), (-1, .other)]
         for (code, problem) in said {
@@ -213,6 +235,7 @@ struct UpdatesTests {
                 fake.end?(code)
                 #expect(updates.state == .failed(new, problem) && fake.pauses.isEmpty)
                 #expect(UpdateLine.text(updates.state) == problem.text)
+                try shot(updates, "\(problem)")
             }
         }
         let script = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
@@ -247,10 +270,12 @@ struct UpdatesTests {
             try await fake.ends(11, times: 4)
             try await fake.until { !updates.isInstalling }
             #expect(updates.state == .failed(new, .gitHub))
+            try shot(updates, "gitHub")
             updates.install()
             try await fake.ends(10, times: 4)
             try await fake.until { !updates.isInstalling }
             #expect(updates.state == .failed(new, .unreachable), "This Mac says that it is online")
+            try shot(updates, "unreachable")
             #expect(fake.runs == 8)
         }
     }
@@ -265,6 +290,7 @@ struct UpdatesTests {
             try await fake.until { updates.state == .failed(new, .offline) }
             try await fake.until { fake.pauses.count > 6 }
             #expect(fake.runs == 4 && !updates.needsWayOut)
+            try shot(updates, "offline")
             fake.online = true
             try await fake.until { updates.isInstalling && fake.runs == 5 }
             // Closed while it waits: it doesn't come back.
@@ -296,6 +322,7 @@ struct UpdatesTests {
             updates.install()
             fake.end?(1)
             #expect(updates.needsWayOut)
+            try shot(updates, "way-out")
             @MainActor func height() -> CGFloat {
                 NSHostingView(rootView: UpdateLine(updates: updates).frame(width: 328)).fittingSize.height
             }
