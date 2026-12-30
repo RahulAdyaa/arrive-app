@@ -32,7 +32,7 @@ As of 29 December 2026. "By hand" means used in the installed app, not only in t
 
 | Feature | At first | By hand |
 | --- | --- | --- |
-| Update from inside the app | On, asks GitHub once a day | Not tried. 0.1.1 is the first version that has it |
+| Update from inside the app | On, asks GitHub once a day | Failed in 0.1.1 and 0.1.2. Repaired in 0.1.3, not tried yet |
 | Files on the notch | On | The first version worked. The new animation and Escape haven't been tried |
 | Liquid Glass, headphones' name | On, no switch | The name hasn't been tried with real headphones |
 | Claude and Codex rows | Off until you connect them | One click opens a Claude conversation |

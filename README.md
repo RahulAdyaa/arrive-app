@@ -64,7 +64,7 @@ You need a **MacBook with a notch**, the black camera cutout at the top of the s
 
 | To | Do this |
 | --- | --- |
-| **Update** | Arrive tells you when a new version is out. Click **Update**. Your settings stay. On 0.1.0, paste the line above once more. |
+| **Update** | Arrive tells you when a new version is out. Click **Update**. Your settings stay. On 0.1.2 or older, paste the line above once more, because the button doesn't work there. |
 | **Remove** | `curl -fsSL https://raw.githubusercontent.com/RahulAdyaa/arrive-app/main/get.sh \| bash -s -- --uninstall` |
 | **Read the script first** | [get.sh](get.sh) is short. It downloads the app from the [latest release](https://github.com/RahulAdyaa/arrive-app/releases/latest). |
 
